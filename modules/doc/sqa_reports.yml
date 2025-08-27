@@ -210,6 +210,16 @@ Applications:
         remove:
             - framework/doc/remove.yml
 
+    shallow_water:
+        exe_directory: modules/combined
+        app_types:
+            - ShallowWaterApp
+        content_directory: modules/shallow_water/doc/content
+        unregister:
+            - framework/doc/unregister.yml
+        remove:
+            - framework/doc/remove.yml
+
     shifted_boundary_method:
         exe_directory: modules/combined
         app_types:
@@ -410,6 +420,10 @@ Requirements:
             - modules/reactor
 
     scalar_transport:
+        directories:
+            - modules/scalar_transport
+
+    shallow_water:
         directories:
             - modules/scalar_transport
 
