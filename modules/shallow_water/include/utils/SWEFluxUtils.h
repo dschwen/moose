@@ -92,15 +92,19 @@ hydrostaticReconstruction(const State<is_ad> & left, const State<is_ad> & right,
 /**
  * Compute HLL numerical flux for shallow water equations
  *
- * Uses Rusanov/HLL wave speed estimates with hydrostatic reconstruction.
- * The flux is computed for a single equation component (0=h, 1=hu, 2=hv).
+ * Uses Rusanov/HLL wave speed estimates with reconstructed states from
+ * hydrostatic reconstruction. The flux is computed for a single equation
+ * component (0=h, 1=hu, 2=hv).
+ *
+ * Note: Well-balancing requires additional hydrostatic pressure correction
+ * applied as a volumetric source term (see SWEFVHydrostaticCorrection).
  *
  * @param Lstar Left reconstructed state (after hydrostatic reconstruction)
  * @param Rstar Right reconstructed state (after hydrostatic reconstruction)
  * @param normal Face normal vector (pointing from left to right)
  * @param equation_index Which equation (0=mass, 1=x-momentum, 2=y-momentum)
  * @param dry_depth Small threshold for dry state detection
- * @return Numerical flux for the specified equation
+ * @return HLL numerical flux for the specified equation
  */
 template <bool is_ad>
 GenericReal<is_ad>

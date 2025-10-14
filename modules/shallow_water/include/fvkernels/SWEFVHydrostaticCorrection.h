@@ -9,39 +9,44 @@
 
 #pragma once
 
-#include "FVFluxKernel.h"
+#include "FVElementalKernel.h"
+#include "MooseVariableFV.h"
 
 /**
- * Adds hydrostatic correction to momentum equations for well-balanced shallow water scheme.
- * This ensures lake-at-rest (eta = const) is preserved when using hydrostatic reconstruction.
- *
- * Should be applied to momentum variables (hu, hv) on all internal faces where
- * SWEFVFluxKernel is used.
+ * Hydrostatic pressure correction for shallow water momentum equations.
+ * This is a volumetric source term that sums face contributions to achieve
+ * well-balanced discretization (preserves lake-at-rest over variable bathymetry).
  */
-class SWEFVHydrostaticCorrection : public FVFluxKernel
+class SWEFVHydrostaticCorrection : public FVElementalKernel
 {
 public:
   static InputParameters validParams();
 
-  SWEFVHydrostaticCorrection(const InputParameters & params);
+  SWEFVHydrostaticCorrection(const InputParameters & parameters);
 
 protected:
   virtual ADReal computeQpResidual() override;
 
-  // Coupled variables
+  /// Water depth on element
   const ADVariableValue & _h_elem;
-  const ADVariableValue & _h_neighbor;
+  /// Bathymetry on element
   const ADVariableValue & _b_elem;
-  const ADVariableValue & _b_neighbor;
+  /// Gravity on element
   const ADVariableValue & _g_elem;
-  const ADVariableValue & _g_neighbor;
 
-  // Equation index mapping
+  /// Functors for neighbor access
+  const Moose::Functor<ADReal> & _h_functor;
+  const Moose::Functor<ADReal> & _b_functor;
+  const Moose::Functor<ADReal> & _g_functor;
+
+  /// Variable numbers for equation identification
   const unsigned int _h_var;
   const unsigned int _hu_var;
   const unsigned int _hv_var;
+
+  /// Which equation (0=h, 1=hu, 2=hv)
   unsigned int _equation_index;
 
-  // Dry depth threshold
+  /// Dry state threshold
   const Real _dry_depth;
 };

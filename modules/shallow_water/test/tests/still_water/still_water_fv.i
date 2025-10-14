@@ -261,6 +261,13 @@ bathymetry=bump
   []
 []
 
+[Preconditioning]
+  [fdp]
+    type = FDP
+    full = true
+  []
+[]
+
 [Outputs]
   file_base = still_water_fv_${surface}_on_${bathymetry}
   csv = true

@@ -9,16 +9,17 @@
 
 #include "SWEFVHydrostaticCorrection.h"
 #include "SWEFluxUtils.h"
+#include "MooseMesh.h"
 
 registerADMooseObject("ShallowWaterApp", SWEFVHydrostaticCorrection);
 
 InputParameters
 SWEFVHydrostaticCorrection::validParams()
 {
-  InputParameters params = FVFluxKernel::validParams();
+  InputParameters params = FVElementalKernel::validParams();
   params.addClassDescription(
-      "Hydrostatic correction for SWE momentum equations to preserve lake-at-rest. "
-      "Apply to hu and hv variables on internal faces.");
+      "Hydrostatic pressure correction for SWE momentum equations. "
+      "Sums face contributions to achieve well-balanced discretization.");
   params.addRequiredCoupledVar("h", "Conserved variable: water depth");
   params.addRequiredCoupledVar("hu", "Conserved variable: x-momentum (h*u)");
   params.addRequiredCoupledVar("hv", "Conserved variable: y-momentum (h*v)");
@@ -29,13 +30,13 @@ SWEFVHydrostaticCorrection::validParams()
 }
 
 SWEFVHydrostaticCorrection::SWEFVHydrostaticCorrection(const InputParameters & params)
-  : FVFluxKernel(params),
+  : FVElementalKernel(params),
     _h_elem(adCoupledValue("h")),
-    _h_neighbor(adCoupledNeighborValue("h")),
     _b_elem(adCoupledValue("b_var")),
-    _b_neighbor(adCoupledNeighborValue("b_var")),
     _g_elem(adCoupledValue("gravity")),
-    _g_neighbor(adCoupledNeighborValue("gravity")),
+    _h_functor(getFunctor<ADReal>("h")),
+    _b_functor(getFunctor<ADReal>("b_var")),
+    _g_functor(getFunctor<ADReal>("gravity")),
     _h_var(coupled("h")),
     _hu_var(coupled("hu")),
     _hv_var(coupled("hv")),
@@ -65,37 +66,61 @@ SWEFVHydrostaticCorrection::computeQpResidual()
   if (_equation_index == 0)
     return ADReal(0.0);
 
-  // Get original (unreconstructed) states
+  // Sum contributions from all faces of the element
+  ADReal correction(0.0);
+
+  // Get element state
   const ADReal hL = _h_elem[_qp];
   const ADReal bL = _b_elem[_qp];
   const ADReal gL = _g_elem[_qp];
 
-  const ADReal hR = _h_neighbor[_qp];
-  const ADReal bR = _b_neighbor[_qp];
-  const ADReal gR = _g_neighbor[_qp];
+  // Loop over element faces
+  for (unsigned int side = 0; side < _current_elem->n_sides(); ++side)
+  {
+    // Get face information
+    const Elem * neighbor = _current_elem->neighbor_ptr(side);
 
-  // Hydrostatic reconstruction to get h*
-  const ADReal etaL = hL + bL;
-  const ADReal etaR = hR + bR;
-  const ADReal bstar = std::max(bL, bR);
-  const ADReal zero(0.0);
-  const ADReal hLstar = std::max(zero, etaL - bstar);
-  const ADReal hRstar = std::max(zero, etaR - bstar);
+    // Skip boundary faces (handled by BCs)
+    if (!neighbor)
+      continue;
 
-  // Average gravity
-  const ADReal g = 0.5 * (gL + gR);
+    // Get face info
+    auto face_info = _mesh.faceInfo(_current_elem, side);
+    if (!face_info)
+      continue;
 
-  // Pressure difference correction
-  const ADReal psiL = 0.5 * g * (hL * hL - hLstar * hLstar);
-  const ADReal psiR = 0.5 * g * (hR * hR - hRstar * hRstar);
+    const auto & normal = face_info->normal();
+    const Real face_area = face_info->faceArea();
 
-  // Select normal component based on equation
-  const auto & n = normal();
-  const Real ncomp = (_equation_index == 1) ? n(0) : n(1);
+    // Get neighbor state using functors
+    const auto neighbor_elem_arg = makeElemArg(neighbor);
+    const auto state_arg = determineState();
 
-  // Correction: left contributes +psi*n, right contributes -psi*n
-  // This balances the pressure gradient at lake-at-rest
-  const ADReal correction = (psiL - psiR) * ncomp;
+    const ADReal hR = _h_functor(neighbor_elem_arg, state_arg);
+    const ADReal bR = _b_functor(neighbor_elem_arg, state_arg);
+    const ADReal gR = _g_functor(neighbor_elem_arg, state_arg);
 
-  return correction;
+    // Hydrostatic reconstruction
+    const ADReal etaL = hL + bL;
+    const ADReal etaR = hR + bR;
+    const ADReal bstar = std::max(bL, bR);
+    const ADReal zero(0.0);
+    const ADReal hLstar = std::max(zero, etaL - bstar);
+    const ADReal hRstar = std::max(zero, etaR - bstar);
+
+    // Average gravity
+    const ADReal g = 0.5 * (gL + gR);
+
+    // Pressure difference correction for this face
+    const ADReal psiL = 0.5 * g * (hL * hL - hLstar * hLstar);
+
+    // Select normal component based on equation
+    const Real ncomp = (_equation_index == 1) ? normal(0) : normal(1);
+
+    // Add contribution: psiL * n_component * face_area
+    // Divided by element volume to get volumetric source
+    correction += psiL * ncomp * face_area / _assembly.elemVolume();
+  }
+
+  return -correction; // Negative because this goes to RHS
 }
