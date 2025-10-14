@@ -16,4 +16,18 @@
     cli_args = 'flux=hll surface=flat bathymetry=bump'
     requirement = 'The system shall be able to model a lake at rest with a bump bathymetry using the HLL Riemann solver.'
   []
+  [still_water_fv_flat_on_flat]
+    type = CSVDiff
+    input = still_water_fv.i
+    csvdiff = still_water_fv_flat_on_flat.csv
+    cli_args = 'surface=flat bathymetry=flat'
+    requirement = 'The system shall be able to model a lake at rest with flat bathymetry using native MOOSE FV with hydrostatic HLL flux.'
+  []
+  [still_water_fv_flat_on_bump]
+    type = CSVDiff
+    input = still_water_fv.i
+    csvdiff = still_water_fv_flat_on_bump.csv
+    cli_args = 'surface=flat bathymetry=bump'
+    requirement = 'The system shall be able to model a lake at rest with variable bathymetry using native MOOSE FV with hydrostatic HLL flux and well-balanced correction.'
+  []
 []

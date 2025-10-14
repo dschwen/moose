@@ -14,4 +14,10 @@
     csvdiff = 1d_dam_break_walled_HLLC_out_h_0051.csv
     requirement = 'The system shall be able to model a 1D dam break with an HLLC Riemann solver.'
   []
+  [1d_dam_break_FV]
+    type = CSVDiff
+    input = 1d_dam_break_walled_FV.i
+    csvdiff = 1d_dam_break_walled_FV_out.csv
+    requirement = 'The system shall be able to model a 1D dam break using native MOOSE FV infrastructure with hydrostatic HLL flux.'
+  []
 []
