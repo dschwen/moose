@@ -2,11 +2,9 @@
 
 [Mesh]
   type = GeneratedMesh
-  dim = 2
+  dim = 1
   nx = 50
-  ny = 3
   xmax = 1.0
-  ymax = 0.1
 []
 
 [GlobalParams]
@@ -157,7 +155,7 @@
   [wbch]
     type = SWEFVWallBC
     variable = h
-    boundary = 'left right top bottom'
+    boundary = 'left right'
     h = h
     hu = hu
     hv = hv
@@ -168,7 +166,7 @@
   [wbchu]
     type = SWEFVWallBC
     variable = hu
-    boundary = 'left right top bottom'
+    boundary = 'left right'
     h = h
     hu = hu
     hv = hv
@@ -179,10 +177,29 @@
   [wbchv]
     type = SWEFVWallBC
     variable = hv
-    boundary = 'left right top bottom'
+    boundary = 'left right'
     h = h
     hu = hu
     hv = hv
+    b_var = b_field
+    gravity = gravity
+    dry_depth = 1e-6
+  []
+  # Boundary hydrostatic correction on momentum
+  [hydro_bc_hu]
+    type = SWEFVHydrostaticCorrectionBC
+    variable = hu
+    boundary = 'left right'
+    h = h
+    b_var = b_field
+    gravity = gravity
+    dry_depth = 1e-6
+  []
+  [hydro_bc_hv]
+    type = SWEFVHydrostaticCorrectionBC
+    variable = hv
+    boundary = 'left right'
+    h = h
     b_var = b_field
     gravity = gravity
     dry_depth = 1e-6
@@ -194,19 +211,24 @@
   dt = 1e-2
   num_steps = 50
   nl_abs_tol = 1e-12
+  petsc_options_iname = '-pc_type -ksp_type'
+  petsc_options_value = 'lu preonly'
 []
 
 [Outputs]
-  [out]
-    type = CSV
-    execute_on = 'FINAL'
-  []
+  print_linear_residuals = false
+  csv = true
+  #execute_on = 'FINAL'
 []
 
-[Postprocessors]
-  [h_avg]
-    type = ElementAverageValue
+[VectorPostprocessors]
+  [h_profile]
+    type = LineValueSampler
+    start_point = '0.01 0 0'
+    end_point = '0.99 0 0'
+    num_points = 50
+    sort_by = x
     variable = h
+    execute_on = 'INITIAL TIMESTEP_END'
   []
 []
-

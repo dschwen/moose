@@ -1,0 +1,181 @@
+# 1D dam-break in a thin 2D strip using FV (hydrostatic HLL) with reflective walls
+
+[Mesh]
+  type = GeneratedMesh
+  dim = 2
+  nx = 50
+  ny = 3
+  xmax = 1.0
+  ymax = 0.1
+[]
+
+[GlobalParams]
+  family = MONOMIAL
+  order = CONSTANT
+[]
+
+[Variables]
+  [h]
+    fv = true
+  []
+  [hu]
+    fv = true
+  []
+  [hv]
+    fv = true
+  []
+[]
+
+[Functions]
+  [flat]
+    type = ConstantFunction
+    value = 0.0
+  []
+  [h_init]
+    type = ParsedFunction
+    expression = 'tanh((x-0.5)*20)*0.4+0.6'
+  []
+[]
+
+[ICs]
+  [h0]
+    type = FunctionIC
+    variable = h
+    function = h_init
+  []
+  [hu0]
+    type = ConstantIC
+    variable = hu
+    value = 0.0
+  []
+  [hv0]
+    type = ConstantIC
+    variable = hv
+    value = 0.0
+  []
+[]
+
+[AuxVariables]
+  [b_field]
+    family = MONOMIAL
+    order = CONSTANT
+    fv = true
+  []
+  [gravity]
+    family = MONOMIAL
+    order = CONSTANT
+    fv = true
+  []
+[]
+
+[AuxKernels]
+  [b_out]
+    type = FunctionAux
+    variable = b_field
+    function = flat
+    execute_on = 'INITIAL TIMESTEP_END'
+  []
+  [g_aux]
+    type = FunctionAux
+    variable = gravity
+    function = 9.81
+    execute_on = 'INITIAL TIMESTEP_END'
+  []
+[]
+
+[FVKernels]
+  # Time derivative terms
+  [th]
+    type = FVTimeKernel
+    variable = h
+  []
+  [thu]
+    type = FVTimeKernel
+    variable = hu
+  []
+  [thv]
+    type = FVTimeKernel
+    variable = hv
+  []
+
+  # Internal face fluxes
+  [flux_h]
+    type = SWEFVFluxKernel
+    variable = h
+    h = h
+    hu = hu
+    hv = hv
+    b_var = b_field
+    gravity = gravity
+    dry_depth = 1e-6
+  []
+  [flux_hu]
+    type = SWEFVFluxKernel
+    variable = hu
+    h = h
+    hu = hu
+    hv = hv
+    b_var = b_field
+    gravity = gravity
+    dry_depth = 1e-6
+  []
+  [flux_hv]
+    type = SWEFVFluxKernel
+    variable = hv
+    h = h
+    hu = hu
+    hv = hv
+    b_var = b_field
+    gravity = gravity
+    dry_depth = 1e-6
+  []
+[]
+
+[FVBCs]
+  [wbch]
+    type = SWEFVWallBC
+    variable = h
+    boundary = 'left right top bottom'
+    h = h
+    hu = hu
+    hv = hv
+    b_var = b_field
+    gravity = gravity
+    dry_depth = 1e-6
+  []
+  [wbchu]
+    type = SWEFVWallBC
+    variable = hu
+    boundary = 'left right top bottom'
+    h = h
+    hu = hu
+    hv = hv
+    b_var = b_field
+    gravity = gravity
+    dry_depth = 1e-6
+  []
+  [wbchv]
+    type = SWEFVWallBC
+    variable = hv
+    boundary = 'left right top bottom'
+    h = h
+    hu = hu
+    hv = hv
+    b_var = b_field
+    gravity = gravity
+    dry_depth = 1e-6
+  []
+[]
+
+[Executioner]
+  type = Transient
+  dt = 1e-2
+  num_steps = 100
+  nl_abs_tol = 1e-12
+[]
+
+[Outputs]
+  exodus = true
+  print_linear_residuals = false
+[]
+

@@ -84,9 +84,7 @@ SWEFVWallBC::computeQpResidual()
   // Hydrostatic reconstruction at boundary
   auto [Istar, Gstar] = SWE::hydrostaticReconstruction<true>(interior, ghost, _dry_depth);
 
-  // Compute HLL flux with ghost state
+  // Compute HLL flux with ghost state (F · n outward from elem)
   const ADReal Fnum = SWE::hllFlux<true>(Istar, Gstar, n, _equation_index, _dry_depth);
-
-  // Boundary flux contribution (negative because outward normal)
-  return -Fnum;
+  return Fnum;
 }

@@ -26,6 +26,17 @@ public:
 protected:
   virtual ADReal computeQpResidual() override;
 
+  // Face reconstruction controls
+  Moose::FV::LimiterType _limiter_type;
+  const bool _correct_skewness;
+
+  // Variable functors for face evaluation
+  const Moose::Functor<ADReal> & _h_functor;
+  const Moose::Functor<ADReal> & _hu_functor;
+  const Moose::Functor<ADReal> & _hv_functor;
+  const Moose::Functor<ADReal> & _b_functor;
+  const Moose::Functor<ADReal> & _g_functor;
+
   // Coupled variables (elem and neighbor values are available via AD interfaces)
   const ADVariableValue & _h_elem;
   const ADVariableValue & _hu_elem;
@@ -49,4 +60,3 @@ protected:
   // Parameters
   const Real _dry_depth;
 };
-

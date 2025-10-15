@@ -9,6 +9,7 @@
 
 #include "SWEFVFluxKernel.h"
 #include "SWEFluxUtils.h"
+#include "Limiter.h"
 
 registerADMooseObject("ShallowWaterApp", SWEFVFluxKernel);
 
@@ -24,11 +25,22 @@ SWEFVFluxKernel::validParams()
   params.addRequiredCoupledVar("b_var", "Cell-constant bathymetry");
   params.addRequiredCoupledVar("gravity", "Cell-constant gravity");
   params.addParam<Real>("dry_depth", 1e-6, "Depth threshold for dry state");
+  MooseEnum limiter = Moose::FV::moose_limiter_type;
+  limiter = "venkatakrishnan";
+  params.addParam<MooseEnum>("limiter", limiter, "Limiter to reconstruct face states");
+  params.addParam<bool>("correct_skewness", false, "Apply skew correction for face interpolation");
   return params;
 }
 
 SWEFVFluxKernel::SWEFVFluxKernel(const InputParameters & params)
   : FVFluxKernel(params),
+    _limiter_type(static_cast<Moose::FV::LimiterType>(static_cast<int>(getParam<MooseEnum>("limiter")))),
+    _correct_skewness(getParam<bool>("correct_skewness")),
+    _h_functor(getFunctor<ADReal>("h")),
+    _hu_functor(getFunctor<ADReal>("hu")),
+    _hv_functor(getFunctor<ADReal>("hv")),
+    _b_functor(getFunctor<ADReal>("b_var")),
+    _g_functor(getFunctor<ADReal>("gravity")),
     _h_elem(adCoupledValue("h")),
     _hu_elem(adCoupledValue("hu")),
     _hv_elem(adCoupledValue("hv")),
@@ -59,19 +71,27 @@ SWEFVFluxKernel::SWEFVFluxKernel(const InputParameters & params)
 ADReal
 SWEFVFluxKernel::computeQpResidual()
 {
-  // Pack left and right states
-  SWE::State<true> left{
-      _h_elem[_qp], _hu_elem[_qp], _hv_elem[_qp], _b_elem[_qp], _g_elem[_qp]};
+  // Face reconstruction for left/right states using limiter
+  const auto state = determineState();
+  const auto face_left = makeFace(*_face_info, _limiter_type, true, _correct_skewness, &state);
+  const auto face_right = makeFace(*_face_info, _limiter_type, false, _correct_skewness, &state);
 
-  SWE::State<true> right{
-      _h_neighbor[_qp], _hu_neighbor[_qp], _hv_neighbor[_qp], _b_neighbor[_qp], _g_neighbor[_qp]};
+  SWE::State<true> left{_h_functor(face_left, state),
+                        _hu_functor(face_left, state),
+                        _hv_functor(face_left, state),
+                        _b_functor(face_left, state),
+                        _g_functor(face_left, state)};
+
+  SWE::State<true> right{_h_functor(face_right, state),
+                         _hu_functor(face_right, state),
+                         _hv_functor(face_right, state),
+                         _b_functor(face_right, state),
+                         _g_functor(face_right, state)};
 
   // Hydrostatic reconstruction
   auto [Lstar, Rstar] = SWE::hydrostaticReconstruction<true>(left, right, _dry_depth);
 
-  // Compute HLL flux for this equation
+  // Compute HLL flux for this equation (F · n outward from elem)
   const ADReal Fnum = SWE::hllFlux<true>(Lstar, Rstar, normal(), _equation_index, _dry_depth);
-
-  // FV flux residual uses -F · n convention
-  return -Fnum;
+  return Fnum;
 }

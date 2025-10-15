@@ -231,6 +231,25 @@ bathymetry=bump
     gravity = gravity
     dry_depth = 1e-6
   []
+  # Boundary hydrostatic correction for momentum (complements interior elemental correction)
+  [hydro_bc_hu]
+    type = SWEFVHydrostaticCorrectionBC
+    variable = hu
+    boundary = 'left right top bottom'
+    h = h
+    b_var = b_field
+    gravity = gravity
+    dry_depth = 1e-6
+  []
+  [hydro_bc_hv]
+    type = SWEFVHydrostaticCorrectionBC
+    variable = hv
+    boundary = 'left right top bottom'
+    h = h
+    b_var = b_field
+    gravity = gravity
+    dry_depth = 1e-6
+  []
 []
 
 [Executioner]

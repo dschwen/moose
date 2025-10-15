@@ -186,9 +186,10 @@ build normal Riemann states while advecting tangential velocity appropriately.
 ## 6. Next Steps / Proposed Fixes
 
 1) Wall well-balancing
-   - Implement a boundary hydrostatic correction term on wall faces consistent with interior
-     hydrostatic correction. Ensure wall ghost states incorporate bed elevation on the “ghost”
-     side so h* matches the interior reconstruction.
+   - Implemented boundary hydrostatic correction for momentum as an FV BC
+     (`SWEFVHydrostaticCorrectionBC`) to complement the interior elemental correction.
+     For reflective walls with identical ghost bathymetry this contribution vanishes,
+     but the BC provides the correct hook for nontrivial boundary reconstructions.
 
 2) Periodic with DG
    - Add a periodic-face DGKernel (or extend FaceInfo) so periodic faces are treated exactly

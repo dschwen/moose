@@ -11,6 +11,8 @@
 
 #include "ADReal.h"
 #include "MooseTypes.h"
+#include "MooseUtils.h"
+#include <cmath>
 
 namespace SWE
 {
@@ -112,7 +114,8 @@ hllFlux(const State<is_ad> & Lstar,
         const State<is_ad> & Rstar,
         const GenericRealVectorValue<is_ad> & normal,
         unsigned int equation_index,
-        Real dry_depth)
+        Real dry_depth,
+        bool freeze_speeds = true)
 {
   using T = GenericReal<is_ad>;
 
@@ -134,8 +137,29 @@ hllFlux(const State<is_ad> & Lstar,
   const T cR = std::sqrt(g * Rstar.h);
 
   // HLL wave speed estimates (Einfeldt)
-  const T sL = std::min(unL - cL, unR - cR);
-  const T sR = std::max(unL + cL, unR + cR);
+  T sL, sR;
+  if constexpr (is_ad)
+  {
+    if (freeze_speeds)
+    {
+      const Real sLr = std::min(MetaPhysicL::raw_value(unL) - MetaPhysicL::raw_value(cL),
+                                MetaPhysicL::raw_value(unR) - MetaPhysicL::raw_value(cR));
+      const Real sRr = std::max(MetaPhysicL::raw_value(unL) + MetaPhysicL::raw_value(cL),
+                                MetaPhysicL::raw_value(unR) + MetaPhysicL::raw_value(cR));
+      sL = sLr;
+      sR = sRr;
+    }
+    else
+    {
+      sL = std::min(unL - cL, unR - cR);
+      sR = std::max(unL + cL, unR + cR);
+    }
+  }
+  else
+  {
+    sL = std::min(unL - cL, unR - cR);
+    sR = std::max(unL + cL, unR + cR);
+  }
 
   // Physical flux components in normal direction
   auto physicalFlux = [&](const State<is_ad> & s, unsigned int k) -> T {
@@ -177,6 +201,187 @@ hllFlux(const State<is_ad> & Lstar,
     Fnum = (sR * FL - sL * FR + sL * sR * (UR - UL)) / (sR - sL);
 
   return Fnum;
+}
+
+/**
+ * Compute HLLC numerical flux for shallow water equations in the face normal direction.
+ *
+ * Assumes Lstar/Rstar are the hydrostatically reconstructed face states.
+ */
+template <bool is_ad>
+GenericReal<is_ad>
+hllcFlux(const State<is_ad> & Lstar,
+         const State<is_ad> & Rstar,
+         const GenericRealVectorValue<is_ad> & normal,
+         unsigned int equation_index,
+         Real dry_depth,
+         Real degeneracy_eps = 1e-8,
+         bool freeze_speeds = true)
+{
+  using T = GenericReal<is_ad>;
+  const T eps(dry_depth);
+
+  const auto nx = normal(0);
+  const auto ny = normal(1);
+  const auto tx = -ny;
+  const auto ty = nx;
+
+  // Safe depths
+  const T hL = std::max(Lstar.h, eps);
+  const T hR = std::max(Rstar.h, eps);
+
+  // Velocities
+  const T uL = Lstar.hu / hL;
+  const T vL = Lstar.hv / hL;
+  const T uR = Rstar.hu / hR;
+  const T vR = Rstar.hv / hR;
+  const T unL = uL * nx + vL * ny;
+  const T utL = uL * tx + vL * ty;
+  const T unR = uR * nx + vR * ny;
+  const T utR = uR * tx + vR * ty;
+
+  // Wave speeds
+  const T g = Lstar.g; // averaged in reconstruction
+  const T cL = std::sqrt(g * Lstar.h);
+  const T cR = std::sqrt(g * Rstar.h);
+  T SL, SR;
+  if constexpr (is_ad)
+  {
+    if (freeze_speeds)
+    {
+      const Real SLr = std::min(MetaPhysicL::raw_value(unL) - MetaPhysicL::raw_value(cL),
+                                MetaPhysicL::raw_value(unR) - MetaPhysicL::raw_value(cR));
+      const Real SRr = std::max(MetaPhysicL::raw_value(unL) + MetaPhysicL::raw_value(cL),
+                                MetaPhysicL::raw_value(unR) + MetaPhysicL::raw_value(cR));
+      SL = SLr;
+      SR = SRr;
+    }
+    else
+    {
+      SL = std::min(unL - cL, unR - cR);
+      SR = std::max(unL + cL, unR + cR);
+    }
+  }
+  else
+  {
+    SL = std::min(unL - cL, unR - cR);
+    SR = std::max(unL + cL, unR + cR);
+  }
+
+  // Contact speed S*
+  const T AL = (SL - unL);
+  const T AR = (SR - unR);
+  const T denom = AR * Rstar.h - AL * Lstar.h;
+  T Sstar;
+  if constexpr (is_ad)
+  {
+    if (freeze_speeds)
+    {
+      const Real denom_r = MetaPhysicL::raw_value(denom);
+      Real Sstar_r;
+      if (std::abs(denom_r) > degeneracy_eps)
+      {
+        const Real ARr = MetaPhysicL::raw_value(AR);
+        const Real ALr = MetaPhysicL::raw_value(AL);
+        Sstar_r = (ARr * MetaPhysicL::raw_value(Rstar.h) * MetaPhysicL::raw_value(unR) -
+                   ALr * MetaPhysicL::raw_value(Lstar.h) * MetaPhysicL::raw_value(unL) +
+                   0.5 * MetaPhysicL::raw_value(g) *
+                       (MetaPhysicL::raw_value(Lstar.h) * MetaPhysicL::raw_value(Lstar.h) -
+                        MetaPhysicL::raw_value(Rstar.h) * MetaPhysicL::raw_value(Rstar.h))) /
+                  denom_r;
+      }
+      else
+        Sstar_r = 0.5 * (MetaPhysicL::raw_value(unL) + MetaPhysicL::raw_value(unR));
+      Sstar_r = std::max(MetaPhysicL::raw_value(SL) + degeneracy_eps,
+                         std::min(MetaPhysicL::raw_value(SR) - degeneracy_eps, Sstar_r));
+      Sstar = Sstar_r;
+    }
+    else
+    {
+      Sstar = (std::abs(MetaPhysicL::raw_value(denom)) > degeneracy_eps)
+                  ? (AR * Rstar.h * unR - AL * Lstar.h * unL +
+                     0.5 * g * (Lstar.h * Lstar.h - Rstar.h * Rstar.h)) /
+                        denom
+                  : 0.5 * (unL + unR);
+      Sstar = std::max(SL + degeneracy_eps, std::min(SR - degeneracy_eps, Sstar));
+    }
+  }
+  else
+  {
+    Sstar = (std::abs(MetaPhysicL::raw_value(denom)) > degeneracy_eps)
+                ? (AR * Rstar.h * unR - AL * Lstar.h * unL +
+                   0.5 * g * (Lstar.h * Lstar.h - Rstar.h * Rstar.h)) /
+                      denom
+                : 0.5 * (unL + unR);
+    Sstar = std::max(SL + degeneracy_eps, std::min(SR - degeneracy_eps, Sstar));
+  }
+
+  // Clamp S* within the fan
+  Sstar = std::max(SL + degeneracy_eps, std::min(SR - degeneracy_eps, Sstar));
+
+  // Star depths
+  const T denomL = (SL - Sstar);
+  const T denomR = (SR - Sstar);
+  const T signL = (MetaPhysicL::raw_value(denomL) >= 0.0 ? T(1.0) : T(-1.0));
+  const T signR = (MetaPhysicL::raw_value(denomR) >= 0.0 ? T(1.0) : T(-1.0));
+  T hLstar = Lstar.h * (SL - unL) /
+             (std::abs(MetaPhysicL::raw_value(denomL)) > degeneracy_eps ? denomL
+                                                                       : signL * degeneracy_eps);
+  T hRstar = Rstar.h * (SR - unR) /
+             (std::abs(MetaPhysicL::raw_value(denomR)) > degeneracy_eps ? denomR
+                                                                       : signR * degeneracy_eps);
+  hLstar = std::max(T(0.0), hLstar);
+  hRstar = std::max(T(0.0), hRstar);
+
+  auto Fn = [&](const State<is_ad> & s, const T & un) -> std::array<T, 3>
+  {
+    std::array<T, 3> f;
+    f[0] = s.h * un;
+    const T hs = std::max(s.h, eps);
+    const T uu = s.hu / hs;
+    const T vv = s.hv / hs;
+    f[1] = s.hu * un + 0.5 * s.g * s.h * s.h * nx;
+    f[2] = s.hv * un + 0.5 * s.g * s.h * s.h * ny;
+    return f;
+  };
+
+  const auto FL = Fn(Lstar, unL);
+  const auto FR = Fn(Rstar, unR);
+
+  // Star momenta: normal speed S*, tangential unchanged
+  const T huLstar = hLstar * (Sstar * nx + utL * tx);
+  const T hvLstar = hLstar * (Sstar * ny + utL * ty);
+  const T huRstar = hRstar * (Sstar * nx + utR * tx);
+  const T hvRstar = hRstar * (Sstar * ny + utR * ty);
+
+  // Select flux component
+  auto pick = [&](const std::array<T, 3> & f, unsigned k) -> T { return f[k]; };
+
+  T out;
+  if (MetaPhysicL::raw_value(SL) >= 0.0)
+    out = pick(FL, equation_index);
+  else if (MetaPhysicL::raw_value(SL) <= 0.0 && MetaPhysicL::raw_value(Sstar) >= 0.0)
+  {
+    if (equation_index == 0)
+      out = FL[0] + SL * (hLstar - Lstar.h);
+    else if (equation_index == 1)
+      out = FL[1] + SL * (huLstar - Lstar.hu);
+    else
+      out = FL[2] + SL * (hvLstar - Lstar.hv);
+  }
+  else if (MetaPhysicL::raw_value(Sstar) <= 0.0 && MetaPhysicL::raw_value(SR) >= 0.0)
+  {
+    if (equation_index == 0)
+      out = FR[0] + SR * (hRstar - Rstar.h);
+    else if (equation_index == 1)
+      out = FR[1] + SR * (huRstar - Rstar.hu);
+    else
+      out = FR[2] + SR * (hvRstar - Rstar.hv);
+  }
+  else
+    out = pick(FR, equation_index);
+
+  return out;
 }
 
 /**
