@@ -217,7 +217,7 @@ N = 50
 
 [Executioner]
   type = Transient
-  dt = 1e-3
+  dt = 1e-2
   nl_abs_tol = 1e-12
   num_steps = 50
   petsc_options_iname = '-pc_type -ksp_type'
@@ -227,7 +227,7 @@ N = 50
 [Outputs]
   print_linear_residuals = false
   csv = true
-  execute_on = 'FINAL'
+  #execute_on = 'FINAL'
 []
 
 [VectorPostprocessors]
