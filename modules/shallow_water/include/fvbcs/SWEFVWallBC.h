@@ -10,6 +10,7 @@
 #pragma once
 
 #include "FVFluxBC.h"
+class SphericalFrame;
 
 /**
  * Reflective wall boundary condition for SWE in FV form.
@@ -42,5 +43,7 @@ protected:
   unsigned int _equation_index;
 
   const Real _dry_depth;
-};
 
+  // Optional spherical frame
+  const SphericalFrame * _spherical_frame = nullptr;
+};

@@ -9,6 +9,7 @@
 
 #include "SWEFVWallBC.h"
 #include "SWEFluxUtils.h"
+#include "SphericalFrame.h"
 
 registerADMooseObject("ShallowWaterApp", SWEFVWallBC);
 
@@ -24,6 +25,9 @@ SWEFVWallBC::validParams()
   params.addRequiredCoupledVar("b_var", "Cell-constant bathymetry");
   params.addRequiredCoupledVar("gravity", "Cell-constant gravity");
   params.addParam<Real>("dry_depth", 1e-6, "Depth threshold for dry state");
+  params.addParam<UserObjectName>(
+      "spherical_frame",
+      "Optional SphericalFrame UserObject to enable spherical face-local reflection");
   return params;
 }
 
@@ -40,6 +44,8 @@ SWEFVWallBC::SWEFVWallBC(const InputParameters & params)
     _equation_index(0),
     _dry_depth(getParam<Real>("dry_depth"))
 {
+  if (isParamValid("spherical_frame"))
+    _spherical_frame = &getUserObject<SphericalFrame>("spherical_frame");
   if (_var.number() == _h_var)
     _equation_index = 0;
   else if (_var.number() == _hu_var)
@@ -54,7 +60,15 @@ ADReal
 SWEFVWallBC::computeQpResidual()
 {
   const ADReal eps(_dry_depth);
-  const auto & n = normal();
+  RealVectorValue n = normal();
+  RealVectorValue t(-n(1), n(0), 0);
+  if (_spherical_frame)
+  {
+    RealVectorValue n_tan, t_tan;
+    _spherical_frame->faceFrame(*_face_info, n_tan, t_tan);
+    n = n_tan;
+    t = t_tan;
+  }
   const auto nx = n(0), ny = n(1);
 
   // Interior state
@@ -63,7 +77,7 @@ SWEFVWallBC::computeQpResidual()
   // Reflective ghost state: reverse normal velocity component
   const ADReal hI_safe = std::max(interior.h, eps);
   const ADReal unI = (interior.hu * nx + interior.hv * ny) / hI_safe;
-  const ADReal utI = (-interior.hv * nx + interior.hu * ny) / hI_safe; // tangent = (-ny, nx)
+  const ADReal utI = (interior.hu * t(0) + interior.hv * t(1)) / hI_safe;
 
   // Ghost: flip normal velocity
   const ADReal unG = -unI;
@@ -84,7 +98,8 @@ SWEFVWallBC::computeQpResidual()
   // Hydrostatic reconstruction at boundary
   auto [Istar, Gstar] = SWE::hydrostaticReconstruction<true>(interior, ghost, _dry_depth);
 
-  // Compute HLL flux with ghost state (F · n outward from elem)
-  const ADReal Fnum = SWE::hllFlux<true>(Istar, Gstar, n, _equation_index, _dry_depth);
+  // Compute HLL flux with ghost state (use local normal in spherical mode)
+  const RealVectorValue nloc = _spherical_frame ? RealVectorValue(1, 0, 0) : n;
+  const ADReal Fnum = SWE::hllFlux<true>(Istar, Gstar, nloc, _equation_index, _dry_depth);
   return Fnum;
 }

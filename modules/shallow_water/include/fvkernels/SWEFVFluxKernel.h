@@ -11,6 +11,8 @@
 
 #include "FVFluxKernel.h"
 
+class SphericalFrame;
+
 /**
  * Finite-volume face flux for 2D shallow-water equations using hydrostatic reconstruction
  * and HLL (Rusanov/HLL) numerical flux. Computes the k-th component (k=0,1,2 for h,hu,hv)
@@ -36,6 +38,9 @@ protected:
   const Moose::Functor<ADReal> & _hv_functor;
   const Moose::Functor<ADReal> & _b_functor;
   const Moose::Functor<ADReal> & _g_functor;
+
+  // Optional spherical frame for surface meshes
+  const SphericalFrame * _spherical_frame = nullptr;
 
   // Coupled variables (elem and neighbor values are available via AD interfaces)
   const ADVariableValue & _h_elem;

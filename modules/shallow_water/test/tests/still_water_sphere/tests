@@ -1,0 +1,10 @@
+[Tests]
+  design = shallow_water/index.md
+
+  [lake_at_rest_sphere]
+    type = CSVDiff
+    input = lake_at_rest_sphere.i
+    csvdiff = lake_at_rest_sphere_eta.csv
+    requirement = 'The system shall preserve a lake at rest on a spherical surface with variable bathymetry using spherical frames and well-balanced FV.'
+  []
+[]

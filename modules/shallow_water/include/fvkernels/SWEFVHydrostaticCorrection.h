@@ -11,6 +11,7 @@
 
 #include "FVElementalKernel.h"
 #include "MooseVariableFV.h"
+class SphericalFrame;
 
 /**
  * Hydrostatic pressure correction for shallow water momentum equations.
@@ -49,4 +50,7 @@ protected:
 
   /// Dry state threshold
   const Real _dry_depth;
+
+  // Optional spherical frame for component projection
+  const SphericalFrame * _spherical_frame = nullptr;
 };

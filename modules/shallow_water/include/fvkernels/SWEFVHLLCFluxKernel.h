@@ -11,6 +11,8 @@
 
 #include "FVFluxKernel.h"
 
+class SphericalFrame;
+
 /**
  * FV face flux kernel for shallow-water equations using HLLC with hydrostatic reconstruction.
  */
@@ -33,6 +35,9 @@ protected:
   const Moose::Functor<ADReal> & _hv_functor;
   const Moose::Functor<ADReal> & _b_functor;
   const Moose::Functor<ADReal> & _g_functor;
+
+  // Optional spherical frame
+  const SphericalFrame * _spherical_frame = nullptr;
 
   // Coupled variables and aux
   const ADVariableValue & _h_elem;

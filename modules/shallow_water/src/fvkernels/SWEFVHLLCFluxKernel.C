@@ -10,6 +10,7 @@
 #include "SWEFVHLLCFluxKernel.h"
 #include "SWEFluxUtils.h"
 #include "Limiter.h"
+#include "SphericalFrame.h"
 
 registerADMooseObject("ShallowWaterApp", SWEFVHLLCFluxKernel);
 
@@ -29,6 +30,9 @@ SWEFVHLLCFluxKernel::validParams()
   limiter = "venkatakrishnan";
   params.addParam<MooseEnum>("limiter", limiter, "Limiter to reconstruct face states");
   params.addParam<bool>("correct_skewness", false, "Apply skew correction for face interpolation");
+  params.addParam<UserObjectName>(
+      "spherical_frame",
+      "Optional SphericalFrame UserObject to enable spherical face-local frames (surface meshes)");
   return params;
 }
 
@@ -41,6 +45,9 @@ SWEFVHLLCFluxKernel::SWEFVHLLCFluxKernel(const InputParameters & params)
     _hv_functor(getFunctor<ADReal>("hv")),
     _b_functor(getFunctor<ADReal>("b_var")),
     _g_functor(getFunctor<ADReal>("gravity")),
+    _spherical_frame(isParamValid("spherical_frame")
+                         ? &getUserObject<SphericalFrame>("spherical_frame")
+                         : nullptr),
     _h_elem(adCoupledValue("h")),
     _hu_elem(adCoupledValue("hu")),
     _hv_elem(adCoupledValue("hv")),
@@ -70,13 +77,19 @@ SWEFVHLLCFluxKernel::SWEFVHLLCFluxKernel(const InputParameters & params)
 ADReal
 SWEFVHLLCFluxKernel::computeQpResidual()
 {
-  // Determine upwind direction from cell-center normal velocity
+  // Determine upwind direction from cell-center normal velocity (spherical-aware)
   const ADReal eps(_dry_depth);
-  const auto & n = normal();
+  RealVectorValue n_cart = normal();
+  if (_spherical_frame)
+  {
+    RealVectorValue n_tan, t_tan;
+    _spherical_frame->faceFrame(*_face_info, n_tan, t_tan);
+    n_cart = n_tan;
+  }
   const ADReal hLc = std::max(_h_elem[_qp], eps);
   const ADReal hRc = std::max(_h_neighbor[_qp], eps);
-  const ADReal unL_c = (_hu_elem[_qp] * n(0) + _hv_elem[_qp] * n(1)) / hLc;
-  const ADReal unR_c = (_hu_neighbor[_qp] * n(0) + _hv_neighbor[_qp] * n(1)) / hRc;
+  const ADReal unL_c = (_hu_elem[_qp] * n_cart(0) + _hv_elem[_qp] * n_cart(1)) / hLc;
+  const ADReal unR_c = (_hu_neighbor[_qp] * n_cart(0) + _hv_neighbor[_qp] * n_cart(1)) / hRc;
   const Real un_avg = 0.5 * (MetaPhysicL::raw_value(unL_c) + MetaPhysicL::raw_value(unR_c));
 
   const auto state = determineState();
@@ -95,8 +108,25 @@ SWEFVHLLCFluxKernel::computeQpResidual()
                          _b_functor(face_right, state),
                          _g_functor(face_right, state)};
 
+  if (_spherical_frame)
+  {
+    RealVectorValue e1L, e2L, nL, e1R, e2R, nR, n_tan, t_tan;
+    _spherical_frame->elementFrame(_face_info->elemPtr(), e1L, e2L, nL);
+    _spherical_frame->elementFrame(_face_info->neighborPtr(), e1R, e2R, nR);
+    _spherical_frame->faceFrame(*_face_info, n_tan, t_tan);
+    const ADReal mL_n = (e1L * n_tan) * left.hu + (e2L * n_tan) * left.hv;
+    const ADReal mL_t = (e1L * t_tan) * left.hu + (e2L * t_tan) * left.hv;
+    const ADReal mR_n = (e1R * n_tan) * right.hu + (e2R * n_tan) * right.hv;
+    const ADReal mR_t = (e1R * t_tan) * right.hu + (e2R * t_tan) * right.hv;
+    left.hu = mL_n;
+    left.hv = mL_t;
+    right.hu = mR_n;
+    right.hv = mR_t;
+  }
+
   auto [Lstar, Rstar] = SWE::hydrostaticReconstruction<true>(left, right, _dry_depth);
 
-  const ADReal Fnum = SWE::hllcFlux<true>(Lstar, Rstar, normal(), _equation_index, _dry_depth);
+  const RealVectorValue & nvec = _spherical_frame ? RealVectorValue(1, 0, 0) : normal();
+  const ADReal Fnum = SWE::hllcFlux<true>(Lstar, Rstar, nvec, _equation_index, _dry_depth);
   return Fnum;
 }

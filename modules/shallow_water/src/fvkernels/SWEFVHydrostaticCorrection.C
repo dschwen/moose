@@ -10,6 +10,7 @@
 #include "SWEFVHydrostaticCorrection.h"
 #include "SWEFluxUtils.h"
 #include "MooseMesh.h"
+#include "SphericalFrame.h"
 
 registerADMooseObject("ShallowWaterApp", SWEFVHydrostaticCorrection);
 
@@ -26,6 +27,9 @@ SWEFVHydrostaticCorrection::validParams()
   params.addRequiredCoupledVar("b_var", "Cell-constant bathymetry");
   params.addRequiredCoupledVar("gravity", "Cell-constant gravity");
   params.addParam<Real>("dry_depth", 1e-6, "Depth threshold for dry state");
+  params.addParam<UserObjectName>(
+      "spherical_frame",
+      "Optional SphericalFrame UserObject to project momentum correction components on a sphere");
   return params;
 }
 
@@ -89,7 +93,17 @@ SWEFVHydrostaticCorrection::computeQpResidual()
     if (!face_info)
       continue;
 
-    const auto & normal = face_info->normal();
+    RealVectorValue normal = face_info->normal();
+    RealVectorValue e1, e2, n_surf;
+    const SphericalFrame * sframe = nullptr;
+    if (isParamValid("spherical_frame"))
+    {
+      sframe = &getUserObject<SphericalFrame>("spherical_frame");
+      RealVectorValue n_tan, t_tan;
+      sframe->faceFrame(*face_info, n_tan, t_tan);
+      normal = n_tan;
+      sframe->elementFrame(_current_elem, e1, e2, n_surf);
+    }
     const Real face_area = face_info->faceArea();
 
     // Get neighbor state using functors
@@ -115,7 +129,11 @@ SWEFVHydrostaticCorrection::computeQpResidual()
     const ADReal psiL = 0.5 * g * (hL * hL - hLstar * hLstar);
 
     // Select normal component based on equation
-    const Real ncomp = (_equation_index == 1) ? normal(0) : normal(1);
+    Real ncomp;
+    if (!sframe)
+      ncomp = (_equation_index == 1) ? normal(0) : normal(1);
+    else
+      ncomp = (_equation_index == 1 ? (normal * e1) : (normal * e2));
 
     // Add contribution: psiL * n_component * face_area
     // Divided by element volume to get volumetric source
