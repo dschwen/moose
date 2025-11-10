@@ -7,4 +7,10 @@
     csvdiff = lake_at_rest_sphere_eta.csv
     requirement = 'The system shall preserve a lake at rest on a spherical surface with variable bathymetry using spherical frames and well-balanced FV.'
   []
+  [lake_at_rest_sphere_rough]
+    type = CSVDiff
+    input = lake_at_rest_sphere_rough.i
+    csvdiff = lake_at_rest_sphere_rough_eta.csv
+    requirement = 'The system shall preserve a lake at rest on a spherical surface with complex bathymetry using spherical frames and well-balanced FV.'
+  []
 []
