@@ -60,13 +60,13 @@ ADReal
 SWEFVWallBC::computeQpResidual()
 {
   const ADReal eps(_dry_depth);
-  RealVectorValue n = normal();
-  RealVectorValue t(-n(1), n(0), 0);
+  ADRealVectorValue n = normal();
+  RealVectorValue t(-MetaPhysicL::raw_value(n(1)), MetaPhysicL::raw_value(n(0)), 0);
   if (_spherical_frame)
   {
     RealVectorValue n_tan, t_tan;
     _spherical_frame->faceFrame(*_face_info, n_tan, t_tan);
-    n = n_tan;
+    n = ADRealVectorValue(n_tan(0), n_tan(1), n_tan(2));
     t = t_tan;
   }
   const auto nx = n(0), ny = n(1);
@@ -99,7 +99,7 @@ SWEFVWallBC::computeQpResidual()
   auto [Istar, Gstar] = SWE::hydrostaticReconstruction<true>(interior, ghost, _dry_depth);
 
   // Compute HLL flux with ghost state (use local normal in spherical mode)
-  const RealVectorValue nloc = _spherical_frame ? RealVectorValue(1, 0, 0) : n;
+  const ADRealVectorValue nloc = _spherical_frame ? ADRealVectorValue(1, 0, 0) : n;
   const ADReal Fnum = SWE::hllFlux<true>(Istar, Gstar, nloc, _equation_index, _dry_depth);
   return Fnum;
 }

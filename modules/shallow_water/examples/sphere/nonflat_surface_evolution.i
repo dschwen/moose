@@ -2,9 +2,7 @@
   [sphere]
     type = SphereSurfaceMeshGenerator
     radius = 1.0
-    elem_type = TRI3
-    nx = 24
-    ny = 12
+    depth = 5
   []
 []
 
@@ -201,4 +199,3 @@
   print_linear_residuals = false
   file_base = nonflat_surface_evolution
 []
-

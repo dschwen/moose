@@ -208,16 +208,18 @@
 
 [Executioner]
   type = Transient
-  dt = 1e-2
-  num_steps = 50
+  dt = 1e-3
+  num_steps = 51
   nl_abs_tol = 1e-12
-  petsc_options_iname = '-pc_type -ksp_type'
-  petsc_options_value = 'lu preonly'
+  line_search = basic
+  petsc_options_iname = '-pc_type -ksp_type -snes_linesearch_type'
+  petsc_options_value = 'lu preonly basic'
 []
 
 [Outputs]
   print_linear_residuals = false
   csv = true
+  file_base = 1d_dam_break_walled_FV_out
   #execute_on = 'FINAL'
 []
 

@@ -29,6 +29,7 @@ public:
   void initialize() override {}
   void execute() override {}
   void finalize() override {}
+  void threadJoin(const UserObject & /*uo*/) override {}
 
   // Per-element frame at current element
   void elementFrame(const Elem * elem,
@@ -48,4 +49,3 @@ private:
   // Cached frames: elem id -> {e1,e2,n}
   mutable std::unordered_map<dof_id_type, std::array<RealVectorValue, 3>> _elem_frames;
 };
-

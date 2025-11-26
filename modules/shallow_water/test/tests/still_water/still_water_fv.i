@@ -257,6 +257,8 @@ bathymetry=bump
   dt = 1e-2
   num_steps = 10
   nl_abs_tol = 1e-12
+  petsc_options_iname = '-pc_type -ksp_type'
+  petsc_options_value = 'lu preonly'
 []
 
 [Postprocessors]

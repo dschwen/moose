@@ -21,6 +21,8 @@
     input = still_water_fv.i
     csvdiff = still_water_fv_flat_on_flat.csv
     cli_args = 'surface=flat bathymetry=flat'
+    abs_err = 1e-8
+    rel_err = 1e-8
     requirement = 'The system shall be able to model a lake at rest with flat bathymetry using native MOOSE FV with hydrostatic HLL flux.'
   []
   [still_water_fv_flat_on_bump]
@@ -28,6 +30,8 @@
     input = still_water_fv.i
     csvdiff = still_water_fv_flat_on_bump.csv
     cli_args = 'surface=flat bathymetry=bump'
+    abs_err = 1e-8
+    rel_err = 1e-8
     requirement = 'The system shall be able to model a lake at rest with variable bathymetry using native MOOSE FV with hydrostatic HLL flux and well-balanced correction.'
   []
 []

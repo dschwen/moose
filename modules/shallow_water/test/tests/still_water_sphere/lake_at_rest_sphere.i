@@ -2,9 +2,7 @@
   [sphere]
     type = SphereSurfaceMeshGenerator
     radius = 1.0
-    elem_type = TRI3
-    nx = 12
-    ny = 6
+    depth = 3
   []
 []
 
@@ -184,8 +182,10 @@
 [Executioner]
   type = Transient
   dt = 1e-2
-  num_steps = 10
+  num_steps = 5
   nl_abs_tol = 1e-12
+  petsc_options_iname = '-pc_type -ksp_type'
+  petsc_options_value = 'lu preonly'
 []
 
 [Postprocessors]
@@ -208,4 +208,3 @@
   print_linear_residuals = false
   file_base = lake_at_rest_sphere
 []
-

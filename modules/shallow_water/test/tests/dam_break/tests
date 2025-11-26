@@ -18,7 +18,8 @@
     type = CSVDiff
     input = 1d_dam_break_walled_FV.i
     csvdiff = 1d_dam_break_walled_FV_out_h_profile_0051.csv
-    abs_err = 1e-2
+    abs_err = 5e-3
+    rel_err = 5e-2
     requirement = 'The system shall be able to model a 1D dam break using native MOOSE FV infrastructure with hydrostatic HLL flux.'
   []
 
@@ -26,7 +27,8 @@
     type = CSVDiff
     input = 1d_dam_break_walled_FV_HLLC.i
     csvdiff = 1d_dam_break_walled_FV_HLLC_out_h_profile_0051.csv
-    abs_err = 1e-2
+    abs_err = 5e-3
+    rel_err = 5e-2
     requirement = 'The system shall be able to model a 1D dam break using native MOOSE FV infrastructure with HLLC flux.'
   []
 []

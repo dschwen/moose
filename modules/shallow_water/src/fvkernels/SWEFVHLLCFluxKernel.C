@@ -79,12 +79,12 @@ SWEFVHLLCFluxKernel::computeQpResidual()
 {
   // Determine upwind direction from cell-center normal velocity (spherical-aware)
   const ADReal eps(_dry_depth);
-  RealVectorValue n_cart = normal();
+  ADRealVectorValue n_cart = normal();
   if (_spherical_frame)
   {
     RealVectorValue n_tan, t_tan;
     _spherical_frame->faceFrame(*_face_info, n_tan, t_tan);
-    n_cart = n_tan;
+    n_cart = ADRealVectorValue(n_tan(0), n_tan(1), n_tan(2));
   }
   const ADReal hLc = std::max(_h_elem[_qp], eps);
   const ADReal hRc = std::max(_h_neighbor[_qp], eps);
@@ -126,7 +126,9 @@ SWEFVHLLCFluxKernel::computeQpResidual()
 
   auto [Lstar, Rstar] = SWE::hydrostaticReconstruction<true>(left, right, _dry_depth);
 
-  const RealVectorValue & nvec = _spherical_frame ? RealVectorValue(1, 0, 0) : normal();
+  ADRealVectorValue nvec = normal();
+  if (_spherical_frame)
+    nvec = ADRealVectorValue(1, 0, 0);
   const ADReal Fnum = SWE::hllcFlux<true>(Lstar, Rstar, nvec, _equation_index, _dry_depth);
   return Fnum;
 }
