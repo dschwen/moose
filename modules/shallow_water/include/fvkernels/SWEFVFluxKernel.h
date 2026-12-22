@@ -10,58 +10,57 @@
 #pragma once
 
 #include "FVFluxKernel.h"
-
-class SphericalFrame;
+#include "SWEFluxUtils.h"
 
 /**
- * Finite-volume face flux for 2D shallow-water equations using hydrostatic reconstruction
- * and HLL (Rusanov/HLL) numerical flux. Computes the k-th component (k=0,1,2 for h,hu,hv)
- * based on the variable this kernel is applied to.
+ * Face fluxes of the shallow water equations. The kernel acts on the water depth variable and
+ * also assembles the two momentum equations, so that the Riemann problem of a face is solved once
+ * and each side can receive its own well-balancing pressure term.
  */
 class SWEFVFluxKernel : public FVFluxKernel
 {
 public:
   static InputParameters validParams();
-
   SWEFVFluxKernel(const InputParameters & params);
 
+  void computeResidual(const FaceInfo & fi) override;
+  void computeJacobian(const FaceInfo & fi) override;
+  void computeResidualAndJacobian(const FaceInfo & fi) override;
+
 protected:
-  virtual ADReal computeQpResidual() override;
+  ADReal computeQpResidual() override final;
 
-  // Face reconstruction controls
-  Moose::FV::LimiterType _limiter_type;
-  const bool _correct_skewness;
+  /// What to add to the global system
+  enum class Assemble
+  {
+    RESIDUAL,
+    JACOBIAN,
+    BOTH
+  };
 
-  // Variable functors for face evaluation
-  const Moose::Functor<ADReal> & _h_functor;
-  const Moose::Functor<ADReal> & _hu_functor;
-  const Moose::Functor<ADReal> & _hv_functor;
-  const Moose::Functor<ADReal> & _b_functor;
-  const Moose::Functor<ADReal> & _g_functor;
+  /// Compute the face contributions to all three equations on both sides and add them
+  void assemble(const FaceInfo & fi, Assemble what);
 
-  // Optional spherical frame for surface meshes
-  const SphericalFrame * _spherical_frame = nullptr;
+  /// Conserved variables and bed elevation of the given face side
+  SWE::State<ADReal> faceState(const Moose::FaceArg & face, const Moose::StateArg & time) const;
 
-  // Coupled variables (elem and neighbor values are available via AD interfaces)
-  const ADVariableValue & _h_elem;
-  const ADVariableValue & _hu_elem;
-  const ADVariableValue & _hv_elem;
-  const ADVariableValue & _h_neighbor;
-  const ADVariableValue & _hu_neighbor;
-  const ADVariableValue & _hv_neighbor;
+  /// Whether the cell or one of its face neighbors is dry
+  bool nearDry(const Elem & elem, const Moose::StateArg & time) const;
 
-  // Cell-constant bathymetry and gravity
-  const ADVariableValue & _b_elem;
-  const ADVariableValue & _b_neighbor;
-  const ADVariableValue & _g_elem;
-  const ADVariableValue & _g_neighbor;
+  /// Conserved variables h, hu, hv
+  const Moose::Functor<ADReal> & _h;
+  const Moose::Functor<ADReal> & _hu;
+  const Moose::Functor<ADReal> & _hv;
+  /// Bed elevation
+  const Moose::Functor<ADReal> & _b;
+  /// Gravitational acceleration
+  const Moose::Functor<ADReal> & _g;
 
-  // Equation index mapping for the current variable (0=h,1=hu,2=hv)
-  const unsigned int _h_var;
-  const unsigned int _hu_var;
-  const unsigned int _hv_var;
-  unsigned int _equation_index;
+  /// The variables whose equations are assembled, in the order h, hu, hv
+  const std::array<const MooseVariableFieldBase *, 3> _vars;
 
-  // Parameters
+  const SWE::FluxType _flux_type;
+  /// Limiter of the linear reconstruction of the face states
+  const Moose::FV::LimiterType _limiter_type;
   const Real _dry_depth;
 };

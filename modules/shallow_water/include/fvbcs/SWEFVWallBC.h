@@ -9,41 +9,20 @@
 
 #pragma once
 
-#include "FVFluxBC.h"
-class SphericalFrame;
+#include "SWEFVFluxBCBase.h"
 
 /**
- * Reflective wall boundary condition for SWE in FV form.
- * Builds a ghost state by reflecting the normal velocity and computes
- * hydrostatic HLL flux to supply zero mass flux and consistent pressure.
+ * Impermeable free-slip wall. The ghost state mirrors the boundary cell with the normal momentum
+ * reversed, which gives zero mass flux and the hydrostatic pressure of the boundary cell.
  */
-class SWEFVWallBC : public FVFluxBC
+class SWEFVWallBC : public SWEFVFluxBCBase
 {
 public:
   static InputParameters validParams();
-
   SWEFVWallBC(const InputParameters & params);
 
 protected:
-  virtual ADReal computeQpResidual() override;
-
-  // Coupled conserved variables
-  const ADVariableValue & _h;
-  const ADVariableValue & _hu;
-  const ADVariableValue & _hv;
-
-  // Cell-constant fields
-  const ADVariableValue & _b;
-  const ADVariableValue & _g;
-
-  // Variable indices for equation mapping
-  const unsigned int _h_var;
-  const unsigned int _hu_var;
-  const unsigned int _hv_var;
-  unsigned int _equation_index;
-
-  const Real _dry_depth;
-
-  // Optional spherical frame
-  const SphericalFrame * _spherical_frame = nullptr;
+  SWE::State<ADReal> ghostState(const SWE::State<ADReal> & interior,
+                                const ADReal & g,
+                                const RealVectorValue & normal) const override;
 };

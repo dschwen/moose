@@ -8,135 +8,175 @@
 //* https://www.gnu.org/licenses/lgpl-2.1.html
 
 #include "SWEFVFluxKernel.h"
-#include "SWEFluxUtils.h"
 #include "Limiter.h"
-#include "SphericalFrame.h"
-#include "Limiter.h"
+#include "SystemBase.h"
 
-registerADMooseObject("ShallowWaterApp", SWEFVFluxKernel);
+registerMooseObject("ShallowWaterApp", SWEFVFluxKernel);
 
 InputParameters
 SWEFVFluxKernel::validParams()
 {
   InputParameters params = FVFluxKernel::validParams();
+  params += SWE::fluxParams();
   params.addClassDescription(
-      "FV face flux for shallow-water equations (h, hu, hv) with hydrostatic HLL flux.");
-  params.addRequiredCoupledVar("h", "Conserved variable: water depth");
-  params.addRequiredCoupledVar("hu", "Conserved variable: x-momentum (h*u)");
-  params.addRequiredCoupledVar("hv", "Conserved variable: y-momentum (h*v)");
-  params.addRequiredCoupledVar("b_var", "Cell-constant bathymetry");
-  params.addRequiredCoupledVar("gravity", "Cell-constant gravity");
-  params.addParam<Real>("dry_depth", 1e-6, "Depth threshold for dry state");
+      "Well-balanced HLL or HLLC face fluxes of the shallow water equations. The kernel acts on "
+      "the water depth variable and assembles the mass and both momentum equations.");
   MooseEnum limiter = Moose::FV::moose_limiter_type;
-  limiter = "venkatakrishnan";
-  params.addParam<MooseEnum>("limiter", limiter, "Limiter to reconstruct face states");
-  params.addParam<bool>("correct_skewness", false, "Apply skew correction for face interpolation");
-  params.addParam<UserObjectName>(
-      "spherical_frame",
-      "Optional SphericalFrame UserObject to enable spherical face-local frames (surface meshes)");
+  limiter = "upwind";
+  params.addParam<MooseEnum>(
+      "limiter",
+      limiter,
+      "Limiter of the linear reconstruction of depth, momentum and bed elevation at the faces. "
+      "'upwind' uses the cell values (first order).");
+  // limited reconstructions use the cell gradients on both sides of a face
+  params.set<unsigned short>("ghost_layers") = 2;
   return params;
 }
 
 SWEFVFluxKernel::SWEFVFluxKernel(const InputParameters & params)
   : FVFluxKernel(params),
-    _limiter_type(static_cast<Moose::FV::LimiterType>(static_cast<int>(getParam<MooseEnum>("limiter")))),
-    _correct_skewness(getParam<bool>("correct_skewness")),
-    _h_functor(getFunctor<ADReal>("h")),
-    _hu_functor(getFunctor<ADReal>("hu")),
-    _hv_functor(getFunctor<ADReal>("hv")),
-    _b_functor(getFunctor<ADReal>("b_var")),
-    _g_functor(getFunctor<ADReal>("gravity")),
-    _spherical_frame(isParamValid("spherical_frame")
-                         ? &getUserObject<SphericalFrame>("spherical_frame")
-                         : nullptr),
-    _h_elem(adCoupledValue("h")),
-    _hu_elem(adCoupledValue("hu")),
-    _hv_elem(adCoupledValue("hv")),
-    _h_neighbor(adCoupledNeighborValue("h")),
-    _hu_neighbor(adCoupledNeighborValue("hu")),
-    _hv_neighbor(adCoupledNeighborValue("hv")),
-    _b_elem(adCoupledValue("b_var")),
-    _b_neighbor(adCoupledNeighborValue("b_var")),
-    _g_elem(adCoupledValue("gravity")),
-    _g_neighbor(adCoupledNeighborValue("gravity")),
-    _h_var(coupled("h")),
-    _hu_var(coupled("hu")),
-    _hv_var(coupled("hv")),
-    _equation_index(0),
+    _h(getFunctor<ADReal>(_var.name())),
+    _hu(getFunctor<ADReal>("hu")),
+    _hv(getFunctor<ADReal>("hv")),
+    _b(getFunctor<ADReal>("bathymetry")),
+    _g(getFunctor<ADReal>("gravity")),
+    _vars({{&_var, getFieldVar("hu", 0), getFieldVar("hv", 0)}}),
+    _flux_type(getParam<MooseEnum>("flux").getEnum<SWE::FluxType>()),
+    _limiter_type(Moose::FV::LimiterType(int(getParam<MooseEnum>("limiter")))),
     _dry_depth(getParam<Real>("dry_depth"))
 {
-  // Map the kernel variable to equation index
-  if (_var.number() == _h_var)
-    _equation_index = 0;
-  else if (_var.number() == _hu_var)
-    _equation_index = 1;
-  else if (_var.number() == _hv_var)
-    _equation_index = 2;
-  else
-    mooseError("SWEFVFluxKernel: variable must be one of h, hu, hv");
+  for (const auto * const var : _vars)
+    if (!var->isFV() || var->kind() != Moose::VarKindType::VAR_SOLVER)
+      paramError("variable",
+                 "The water depth and the momentum components must be finite volume solution "
+                 "variables.");
 }
 
 ADReal
 SWEFVFluxKernel::computeQpResidual()
 {
-  // Determine upwind direction; optionally on a sphere use face-local normal
-  const ADReal eps(_dry_depth);
-  ADRealVectorValue n_cart = normal();
-  if (_spherical_frame)
+  mooseError("SWEFVFluxKernel assembles its residuals in assemble()");
+}
+
+void
+SWEFVFluxKernel::computeResidual(const FaceInfo & fi)
+{
+  assemble(fi, Assemble::RESIDUAL);
+}
+
+void
+SWEFVFluxKernel::computeJacobian(const FaceInfo & fi)
+{
+  assemble(fi, Assemble::JACOBIAN);
+}
+
+void
+SWEFVFluxKernel::computeResidualAndJacobian(const FaceInfo & fi)
+{
+  assemble(fi, Assemble::BOTH);
+}
+
+SWE::State<ADReal>
+SWEFVFluxKernel::faceState(const Moose::FaceArg & face, const Moose::StateArg & time) const
+{
+  using std::max;
+  return {max(_h(face, time), ADReal(0)), _hu(face, time), _hv(face, time), _b(face, time)};
+}
+
+bool
+SWEFVFluxKernel::nearDry(const Elem & elem, const Moose::StateArg & time) const
+{
+  const auto dry = [&](const Elem & e)
+  { return MetaPhysicL::raw_value(_h(makeElemArg(&e), time)) <= _dry_depth; };
+
+  if (dry(elem))
+    return true;
+  for (const auto * const neighbor : elem.neighbor_ptr_range())
+    if (neighbor && neighbor != libMesh::remote_elem && dry(*neighbor))
+      return true;
+  return false;
+}
+
+void
+SWEFVFluxKernel::assemble(const FaceInfo & fi, const Assemble what)
+{
+  if (skipForBoundary(fi))
+    return;
+
+  _face_info = &fi;
+  _normal = fi.normal();
+  _face_type = fi.faceType(std::make_pair(_var.number(), _var.sys().number()));
+  if (_face_type != FaceInfo::VarFaceNeighbors::BOTH)
+    mooseError("The shallow water variables must be defined on both sides of every face that has "
+               "no boundary condition.");
+
+  // face states reconstructed from the element and from the neighbor side
+  const auto time = determineState();
+  // The depth is clipped at the bed in dry cells, so near them the gradients of depth and bed
+  // elevation no longer cancel for a flat free surface. The limited reconstruction of a face
+  // draws on the neighbors of both adjacent cells, so if any of those is dry the face uses the
+  // cell values, which keeps a wet-dry front well-balanced.
+  const auto limiter = (_limiter_type != Moose::FV::LimiterType::Upwind &&
+                        (nearDry(fi.elem(), time) || nearDry(fi.neighbor(), time)))
+                           ? Moose::FV::LimiterType::Upwind
+                           : _limiter_type;
+  auto left = faceState(makeFace(fi, limiter, true, false, &time), time);
+  auto right = faceState(makeFace(fi, limiter, false, false, &time), time);
+  const auto g = _g(makeCDFace(fi), time);
+
+  const auto elem_arg = elemArg();
+  const auto neighbor_arg = neighborArg();
+  const SWE::State<ADReal> elem_state = {
+      _h(elem_arg, time), _hu(elem_arg, time), _hv(elem_arg, time), _b(elem_arg, time)};
+  const SWE::State<ADReal> neighbor_state = {_h(neighbor_arg, time),
+                                             _hu(neighbor_arg, time),
+                                             _hv(neighbor_arg, time),
+                                             _b(neighbor_arg, time)};
+  if (limiter != Moose::FV::LimiterType::Upwind)
   {
-    RealVectorValue n_tan, t_tan;
-    _spherical_frame->faceFrame(*_face_info, n_tan, t_tan);
-    n_cart = ADRealVectorValue(n_tan(0), n_tan(1), n_tan(2)); // use in-surface normal for orientation only
+    SWE::boundVelocity(left, elem_state, neighbor_state, _dry_depth);
+    SWE::boundVelocity(right, elem_state, neighbor_state, _dry_depth);
   }
-  const ADReal hLc = std::max(_h_elem[_qp], eps);
-  const ADReal hRc = std::max(_h_neighbor[_qp], eps);
-  const ADReal unL_c = (_hu_elem[_qp] * n_cart(0) + _hv_elem[_qp] * n_cart(1)) / hLc;
-  const ADReal unR_c = (_hu_neighbor[_qp] * n_cart(0) + _hv_neighbor[_qp] * n_cart(1)) / hRc;
 
-  // Face reconstruction using limiter with upwind orientation
-  const auto state = determineState();
-  const auto face_left = makeFace(*_face_info, _limiter_type, true, _correct_skewness, &state);
-  const auto face_right = makeFace(*_face_info, _limiter_type, false, _correct_skewness, &state);
+  const auto [left_star, right_star] = SWE::hydrostaticReconstruction(left, right, _dry_depth);
+  const auto flux = SWE::numericalFlux(left_star, right_star, g, _normal, _flux_type, _dry_depth);
 
-  SWE::State<true> left{_h_functor(face_left, state),
-                        _hu_functor(face_left, state),
-                        _hv_functor(face_left, state),
-                        _b_functor(face_left, state),
-                        _g_functor(face_left, state)};
+  const auto p_elem = SWE::bedSlopePressure(g, elem_state.h, elem_state.b, left, left_star.h);
+  const auto p_neighbor =
+      SWE::bedSlopePressure(g, neighbor_state.h, neighbor_state.b, right, right_star.h);
 
-  SWE::State<true> right{_h_functor(face_right, state),
-                         _hu_functor(face_right, state),
-                         _hv_functor(face_right, state),
-                         _b_functor(face_right, state),
-                         _g_functor(face_right, state)};
+  // The normal points out of the element and into the neighbor
+  const Real area = fi.faceArea() * fi.faceCoord();
+  const std::array<ADReal, 3> elem_residuals = {{area * flux[0],
+                                                 area * (flux[1] + p_elem * _normal(0)),
+                                                 area * (flux[2] + p_elem * _normal(1))}};
+  const std::array<ADReal, 3> neighbor_residuals = {{-area * flux[0],
+                                                     -area * (flux[1] + p_neighbor * _normal(0)),
+                                                     -area * (flux[2] + p_neighbor * _normal(1))}};
 
-  // If spherical frame provided, rotate momentum components from element basis to face-local
-  RealVectorValue n_local(1, 0, 0); // default planar normal in local (n,t) coords
-  if (_spherical_frame)
+  const auto add = [&](const Elem & elem, const std::array<ADReal, 3> & residuals)
   {
-    RealVectorValue e1L, e2L, nL, e1R, e2R, nR, n_tan, t_tan;
-    _spherical_frame->elementFrame(_face_info->elemPtr(), e1L, e2L, nL);
-    _spherical_frame->elementFrame(_face_info->neighborPtr(), e1R, e2R, nR);
-    _spherical_frame->faceFrame(*_face_info, n_tan, t_tan);
+    for (const auto k : make_range(3))
+    {
+      const std::array<ADReal, 1> residual = {{residuals[k]}};
+      const std::array<dof_id_type, 1> dof = {
+          {elem.dof_number(_sys.number(), _vars[k]->number(), 0)}};
+      const auto scaling = _vars[k]->scalingFactor();
+      switch (what)
+      {
+        case Assemble::RESIDUAL:
+          addResiduals(_assembly, residual, dof, scaling);
+          break;
+        case Assemble::JACOBIAN:
+          addJacobian(_assembly, residual, dof, scaling);
+          break;
+        case Assemble::BOTH:
+          addResidualsAndJacobian(_assembly, residual, dof, scaling);
+          break;
+      }
+    }
+  };
 
-    // Build 3D momentum vectors and project onto (n_tan, t_tan)
-    const ADReal mL_n = (e1L * n_tan) * left.hu + (e2L * n_tan) * left.hv;
-    const ADReal mL_t = (e1L * t_tan) * left.hu + (e2L * t_tan) * left.hv;
-    const ADReal mR_n = (e1R * n_tan) * right.hu + (e2R * n_tan) * right.hv;
-    const ADReal mR_t = (e1R * t_tan) * right.hu + (e2R * t_tan) * right.hv;
-    left.hu = mL_n;
-    left.hv = mL_t;
-    right.hu = mR_n;
-    right.hv = mR_t;
-  }
-
-  // Hydrostatic reconstruction
-  auto [Lstar, Rstar] = SWE::hydrostaticReconstruction<true>(left, right, _dry_depth);
-
-  // Compute HLL flux for this equation (F · n outward from elem)
-  ADRealVectorValue nvec = normal();
-  if (_spherical_frame)
-    nvec = ADRealVectorValue(1, 0, 0);
-  const ADReal Fnum = SWE::hllFlux<true>(Lstar, Rstar, nvec, _equation_index, _dry_depth);
-  return Fnum;
+  add(fi.elem(), elem_residuals);
+  add(fi.neighbor(), neighbor_residuals);
 }
