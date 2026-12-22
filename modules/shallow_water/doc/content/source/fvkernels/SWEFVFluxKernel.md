@@ -93,7 +93,10 @@ is a consistent discretization of $g h \nabla b$ that is second-order accurate i
 are. No separate bed slope source kernel is needed.
 
 The `vanLeer` and `min_mod` limiters balance a lake at rest only to about $10^{-9}$; `upwind` and
-`venkatakrishnan` balance it to round-off.
+`venkatakrishnan` balance it to round-off. The Jacobian is exact for `upwind` and `sou`; the
+`venkatakrishnan`, `min_mod` and `quick` limiters omit the derivatives of the limiter with respect
+to the neighboring cell extrema, so implicit solves with them use an approximate Jacobian while
+explicit time integration is unaffected.
 
 ## Numerical flux
 
