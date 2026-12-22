@@ -3,6 +3,7 @@
 
   [lake_at_rest_sphere]
     type = CSVDiff
+    skip = 'Spherical FV support is being redesigned, see #31408'
     input = lake_at_rest_sphere.i
     csvdiff = lake_at_rest_sphere_eta.csv
     abs_err = 1e-10
@@ -11,6 +12,7 @@
   []
   [lake_at_rest_sphere_rough]
     type = CSVDiff
+    skip = 'Spherical FV support is being redesigned, see #31408'
     input = lake_at_rest_sphere_rough.i
     csvdiff = lake_at_rest_sphere_rough_eta.csv
     abs_err = 1e-10

@@ -1,4 +1,10 @@
-# 1D dam-break in a thin 2D strip using FV (hydrostatic HLL) with reflective walls
+# 1D dam break in a thin 2D strip with reflective walls, using the finite volume discretization
+# with the HLLC flux and a limited linear reconstruction
+
+[GlobalParams]
+  hu = hu
+  hv = hv
+[]
 
 [Mesh]
   type = GeneratedMesh
@@ -9,161 +15,58 @@
   ymax = 0.1
 []
 
-[GlobalParams]
-  family = MONOMIAL
-  order = CONSTANT
-[]
-
 [Variables]
   [h]
-    fv = true
+    type = MooseVariableFVReal
   []
   [hu]
-    fv = true
+    type = MooseVariableFVReal
   []
   [hv]
-    fv = true
+    type = MooseVariableFVReal
   []
 []
 
 [Functions]
-  [flat]
-    type = ConstantFunction
-    value = 0.0
-  []
-  [h_init]
+  [h_fn]
     type = ParsedFunction
     expression = 'tanh((x-0.5)*20)*0.4+0.6'
   []
 []
 
-[ICs]
-  [h0]
-    type = FunctionIC
+[FVICs]
+  [h]
+    type = FVFunctionIC
     variable = h
-    function = h_init
-  []
-  [hu0]
-    type = ConstantIC
-    variable = hu
-    value = 0.0
-  []
-  [hv0]
-    type = ConstantIC
-    variable = hv
-    value = 0.0
-  []
-[]
-
-[AuxVariables]
-  [b_field]
-    family = MONOMIAL
-    order = CONSTANT
-    fv = true
-  []
-  [gravity]
-    family = MONOMIAL
-    order = CONSTANT
-    fv = true
-  []
-[]
-
-[AuxKernels]
-  [b_out]
-    type = FunctionAux
-    variable = b_field
-    function = flat
-    execute_on = 'INITIAL TIMESTEP_END'
-  []
-  [g_aux]
-    type = FunctionAux
-    variable = gravity
-    function = 9.81
-    execute_on = 'INITIAL TIMESTEP_END'
+    function = h_fn
   []
 []
 
 [FVKernels]
-  # Time derivative terms
-  [th]
+  [time_h]
     type = FVTimeKernel
     variable = h
   []
-  [thu]
+  [time_hu]
     type = FVTimeKernel
     variable = hu
   []
-  [thv]
+  [time_hv]
     type = FVTimeKernel
     variable = hv
   []
-
-  # Internal face fluxes
-  [flux_h]
+  [flux]
     type = SWEFVFluxKernel
     variable = h
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-  [flux_hu]
-    type = SWEFVFluxKernel
-    variable = hu
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-  [flux_hv]
-    type = SWEFVFluxKernel
-    variable = hv
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
+    limiter = venkatakrishnan
   []
 []
 
 [FVBCs]
-  [wbch]
+  [wall]
     type = SWEFVWallBC
     variable = h
     boundary = 'left right top bottom'
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-  [wbchu]
-    type = SWEFVWallBC
-    variable = hu
-    boundary = 'left right top bottom'
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-  [wbchv]
-    type = SWEFVWallBC
-    variable = hv
-    boundary = 'left right top bottom'
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
   []
 []
 
@@ -172,10 +75,11 @@
   dt = 1e-2
   num_steps = 100
   nl_abs_tol = 1e-12
+  petsc_options_iname = '-pc_type'
+  petsc_options_value = 'lu'
 []
 
 [Outputs]
   exodus = true
   print_linear_residuals = false
 []
-

@@ -1,235 +1,72 @@
+# 1D dam break between reflective walls with the finite volume discretization and the HLLC flux.
+# The initial condition, mesh and time step match 1d_dam_break_walled_HLLC.i.
+
 N = 50
+
+[GlobalParams]
+  hu = hu
+  hv = hv
+  flux = hllc
+[]
 
 [Mesh]
   type = GeneratedMesh
   dim = 1
   nx = ${N}
-  xmax = 1.0
-[]
-
-[GlobalParams]
-  family = MONOMIAL
-  order = CONSTANT
 []
 
 [Variables]
   [h]
-    fv = true
+    type = MooseVariableFVReal
   []
   [hu]
-    fv = true
+    type = MooseVariableFVReal
   []
   [hv]
-    fv = true
+    type = MooseVariableFVReal
   []
 []
 
 [Functions]
-  [flat]
-    type = ConstantFunction
-    value = 0.0
-  []
-  [hL]
-    type = ConstantFunction
-    value = 1.0
-  []
-  [hR]
-    type = ConstantFunction
-    value = 0.5
-  []
-  [h_init]
+  [h_fn]
     type = ParsedFunction
-    expression = "if(x<0.5, hL, hR)"
-    symbol_names = 'hL hR'
-    symbol_values = 'hL hR'
+    expression = 'if(x < 0.5, 1.0, 0.5)'
   []
 []
 
-[ICs]
-  [h0]
-    type = FunctionIC
+[FVICs]
+  [h]
+    type = FVFunctionIC
     variable = h
-    function = h_init
-  []
-  [hu0]
-    type = ConstantIC
-    variable = hu
-    value = 0.0
-  []
-  [hv0]
-    type = ConstantIC
-    variable = hv
-    value = 0.0
-  []
-[]
-
-[AuxVariables]
-  [b_field]
-    family = MONOMIAL
-    order = CONSTANT
-    fv = true
-  []
-  [gravity]
-    family = MONOMIAL
-    order = CONSTANT
-    fv = true
-  []
-[]
-
-[AuxKernels]
-  [b_out]
-    type = FunctionAux
-    variable = b_field
-    function = flat
-    execute_on = 'INITIAL TIMESTEP_END'
-  []
-  [g_aux]
-    type = FunctionAux
-    variable = gravity
-    function = 9.81
-    execute_on = 'INITIAL TIMESTEP_END'
+    function = h_fn
   []
 []
 
 [FVKernels]
-  # time derivatives
-  [th]
+  [time_h]
     type = FVTimeKernel
     variable = h
   []
-  [thu]
+  [time_hu]
     type = FVTimeKernel
     variable = hu
   []
-  [thv]
+  [time_hv]
     type = FVTimeKernel
     variable = hv
   []
-
-  # fluxes (HLLC)
-  [flux_h]
-    type = SWEFVHLLCFluxKernel
+  [flux]
+    type = SWEFVFluxKernel
     variable = h
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-  [flux_hu]
-    type = SWEFVHLLCFluxKernel
-    variable = hu
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-  [flux_hv]
-    type = SWEFVHLLCFluxKernel
-    variable = hv
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-
-  # hydrostatic correction
-  [hydro_hu]
-    type = SWEFVHydrostaticCorrection
-    variable = hu
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-  [hydro_hv]
-    type = SWEFVHydrostaticCorrection
-    variable = hv
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
   []
 []
 
 [FVBCs]
-  [wbch]
+  [wall]
     type = SWEFVWallBC
     variable = h
     boundary = 'left right'
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
   []
-  [wbchu]
-    type = SWEFVWallBC
-    variable = hu
-    boundary = 'left right'
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-  [wbchv]
-    type = SWEFVWallBC
-    variable = hv
-    boundary = 'left right'
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-  [hydro_bc_hu]
-    type = SWEFVHydrostaticCorrectionBC
-    variable = hu
-    boundary = 'left right'
-    h = h
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-  [hydro_bc_hv]
-    type = SWEFVHydrostaticCorrectionBC
-    variable = hv
-    boundary = 'left right'
-    h = h
-    b_var = b_field
-    gravity = gravity
-    dry_depth = 1e-6
-  []
-[]
-
-[Executioner]
-  type = Transient
-  dt = 1e-3
-  nl_abs_tol = 1e-12
-  num_steps = 51
-  line_search = basic
-  petsc_options_iname = '-pc_type -ksp_type -snes_linesearch_type'
-  petsc_options_value = 'lu preonly basic'
-[]
-
-[Outputs]
-  print_linear_residuals = false
-  csv = true
-  file_base = 1d_dam_break_walled_FV_HLLC_out
-  #execute_on = 'FINAL'
 []
 
 [VectorPostprocessors]
@@ -240,6 +77,20 @@ N = 50
     num_points = ${N}
     sort_by = x
     variable = h
-    execute_on = 'INITIAL TIMESTEP_END'
   []
+[]
+
+[Executioner]
+  type = Transient
+  dt = 1e-3
+  num_steps = 50
+  nl_abs_tol = 1e-12
+  petsc_options_iname = '-pc_type'
+  petsc_options_value = 'lu'
+[]
+
+[Outputs]
+  print_linear_residuals = false
+  csv = true
+  execute_on = 'FINAL'
 []
