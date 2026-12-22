@@ -1,16 +1,54 @@
-## ShallowWater module
+# Shallow Water Module
 
-Finite-volume/DG implementation scaffolding for the 2D shallow-water equations (SWE).
+The module solves the 2D shallow water equations (SWE) for the water depth $h$ and the momentum
+$(hu, hv)$ over a bed of elevation $b$ with cell-centered finite volumes. It offers two
+discretization paths with separate sets of objects.
 
-Objects currently available:
+## Finite volume objects (recommended)
+
+These objects use the MOOSE finite volume system (`MooseVariableFVReal` variables, `FVKernels`,
+`FVBCs`). The flux kernel and the boundary conditions are each declared once, on `variable = h`,
+and assemble the mass and both momentum equations with automatic differentiation. The scheme is
+well-balanced (a lake at rest over a non-flat bed is preserved) and handles wet-dry fronts; see
+[SWEFVFluxKernel.md] for the formulation.
+
+- [SWEFVFluxKernel.md]: HLL or HLLC face fluxes with hydrostatic reconstruction, the bed slope
+  term and an optional limited linear reconstruction.
+- [SWEFVWallBC.md]: Impermeable free-slip wall.
+- [SWEFVOutflowBC.md]: Outflow boundary.
+- [SWEFVStageDischargeBC.md]: Boundary with prescribed stage or discharge.
+- [SWEFVFrictionSource.md]: Bed friction source for the momentum equations.
+- [SWECFLTimeStepSize.md]: CFL-limited time step size for explicit time integration.
+
+Each variable additionally needs an [FVTimeKernel.md].
+
+## rdg-module based objects
+
+The older path builds on the reconstructed discontinuous Galerkin (rdg) module: `MONOMIAL`/`CONSTANT`
+variables, one `DGKernels` and one `BCs` object per equation, and user objects for the numerical
+flux, the boundary flux and the slope limiting, with hand-coded approximate Jacobians.
 
 - [SWEFVFluxDGKernel](SWEFVFluxDGKernel.md): DG side flux assembly for (h, hu, hv).
+- [SWEHydrostaticCorrectionDGKernel](SWEHydrostaticCorrectionDGKernel.md): Hydrostatic correction
+  of the momentum equations that preserves a lake at rest.
 - [SWENumericalFluxHLL](SWENumericalFluxHLL.md): HLL/Rusanov numerical flux (with approximate Jacobians).
 - [SWENumericalFluxHLLC](SWENumericalFluxHLLC.md): HLLC numerical flux with hydrostatic reconstruction.
-- [SWERDGReconstruction](SWERDGReconstruction.md): Face-extrapolated values (stub pass-through).
+- [SWERDGReconstruction](SWERDGReconstruction.md): Face-extrapolated values of (h, hu, hv), limited
+  by an optional slope limiting user object.
 - [SWEBedSlopeSource](SWEBedSlopeSource.md): Bed slope source term for momentum.
+- [SWEFrictionSource](SWEFrictionSource.md): Manning friction source term for momentum.
 - [SWEFluxBC](SWEFluxBC.md): Boundary flux BC wrapper for (h, hu, hv).
 - [SWEWallBoundaryFlux](SWEWallBoundaryFlux.md): Reflective wall boundary.
-- [SWEFreeOutflowBoundaryFlux](SWEFreeOutflowBoundaryFlux.md): Physical flux F(U)·n outlet (basic).
-- [SWEOpenBoundaryRiemannFlux](SWEOpenBoundaryRiemannFlux.md): Ghost-state Riemann open/outflow using HLLC/HLL.
 - [SlopeLimitingOneDSWE](SlopeLimitingOneDSWE.md): 1D MUSCL slope limiter for (h, hu, hv) (minmod/MC/superbee).
+- [SlopeReconstructionMultiDSWE](SlopeReconstructionMultiDSWE.md): Least-squares gradients of
+  (h, hu, hv) for the multi-dimensional limiters.
+- [SlopeLimitingBarthJespersen](SlopeLimitingBarthJespersen.md): Barth-Jespersen limiter.
+- [SlopeLimitingVenkatakrishnan](SlopeLimitingVenkatakrishnan.md): Venkatakrishnan limiter.
+- [SphericalFrame](SphericalFrame.md): Tangent frames on a spherical surface mesh.
+
+## Benchmarks
+
+`test/tests/benchmarks/dam_break_stoker` holds the wet-bed dam break of Stoker (1957) for both
+paths, `stoker_fv.i` (finite volume objects) and `stoker.i` (rdg-module based objects). Both start
+from the exact self-similar solution and report the L1 errors of depth and momentum against it for
+convergence studies under mesh and time step refinement.

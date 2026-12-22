@@ -15,8 +15,10 @@ Implements a 2D Rusanov/HLL numerical flux for the shallow-water equations.
 
 Key parameters:
 
-- `gravity`: gravitational acceleration `g`.
 - `dry_depth`: threshold for dry state handling.
+
+The gravitational acceleration is not a parameter of this object. It arrives as the last entry of
+the state vectors, from the `gravity` parameter of [SWEFVFluxDGKernel.md].
 
 !syntax parameters /UserObjects/SWENumericalFluxHLL
 

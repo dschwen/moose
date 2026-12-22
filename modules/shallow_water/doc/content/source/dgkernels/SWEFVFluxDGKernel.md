@@ -20,6 +20,11 @@ Key requirements and parameters:
 - `numerical_flux`: Numerical flux UserObject (e.g., [`SWENumericalFluxHLL`](SWENumericalFluxHLL.md) or [`SWENumericalFluxHLLC`](SWENumericalFluxHLLC.md)).
 - `b_var` (required): Cell-constant bathymetry variable (MONOMIAL/CONSTANT) coupled as a primary
   variable. The value must be piecewise constant per cell for exact lake-at-rest balance.
+- `gravity` (required): Cell-constant gravity field; a constant such as `gravity = 9.81` is
+  accepted. It is passed to the numerical flux as the last entry of the state vectors.
+
+Declare one instance per equation (`variable = h`, `hu` and `hv`). For the native finite volume
+discretization, which needs a single kernel, see [SWEFVFluxKernel.md].
 
 Example wiring for `b_var` using an Aux variable:
 
@@ -47,6 +52,7 @@ Example wiring for `b_var` using an Aux variable:
     hu = hu
     hv = hv
     b_var = b_field
+    gravity = 9.81
     numerical_flux = flux
   []
 []

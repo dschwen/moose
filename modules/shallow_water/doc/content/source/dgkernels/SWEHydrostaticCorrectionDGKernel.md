@@ -12,6 +12,7 @@ Key requirements and parameters:
 - `h`, `hu`, `hv`: Coupled conservative variables.
 - `b_var` (required): Cell-constant bathymetry variable (MONOMIAL/CONSTANT) used for hydrostatic
   reconstruction at faces. Must be the same cell-centered quantity used by the flux kernel.
+- `gravity` (required): Cell-constant gravity field, as in [SWEFVFluxDGKernel.md].
 
 Example usage (together with the flux kernel):
 
@@ -24,6 +25,7 @@ Example usage (together with the flux kernel):
     hu = hu
     hv = hv
     b_var = b_field
+    gravity = 9.81
   []
 []
 ```
