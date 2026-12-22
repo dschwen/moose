@@ -1,201 +1,134 @@
+# Gravity waves on a sphere: a local elevation of the free surface over a non-flat bed collapses
+# and radiates waves around the sphere. The momentum is a Cartesian vector (hu, hv, hw) tangent to
+# the surface.
+
+[GlobalParams]
+  hu = hu
+  hv = hv
+  hw = hw
+[]
+
 [Mesh]
   [sphere]
     type = SphereSurfaceMeshGenerator
-    radius = 1.0
+    radius = 1
     depth = 5
-  []
-[]
-
-[GlobalParams]
-  family = MONOMIAL
-  order = CONSTANT
-[]
-
-[UserObjects]
-  [frame]
-    type = SphericalFrame
   []
 []
 
 [Variables]
   [h]
-    fv = true
+    type = MooseVariableFVReal
   []
   [hu]
-    fv = true
+    type = MooseVariableFVReal
   []
   [hv]
-    fv = true
+    type = MooseVariableFVReal
   []
-[]
-
-[Functions]
-  [eta_base]
-    type = ConstantFunction
-    value = 1.0
-  []
-  [bathy]
-    type = ParsedFunction
-    expression = "0.03*(x^2 - y^2) + 0.02*z"
-  []
-  # Non-flat initial free surface perturbation
-  [eta_pert]
-    type = ParsedFunction
-    expression = "eta0 + 0.05*exp(-40*((x-0.7)^2 + (y+0.2)^2 + z^2))"
-    symbol_names = 'eta0'
-    symbol_values = 'eta_base'
-  []
-  [h_init]
-    type = ParsedFunction
-    expression = "max(eta_pert - b, 0)"
-    symbol_names = 'eta_pert b'
-    symbol_values = 'eta_pert bathy'
-  []
-[]
-
-[ICs]
-  [h0]
-    type = FunctionIC
-    variable = h
-    function = h_init
-  []
-  [hu0]
-    type = ConstantIC
-    variable = hu
-    value = 0
-  []
-  [hv0]
-    type = ConstantIC
-    variable = hv
-    value = 0
+  [hw]
+    type = MooseVariableFVReal
   []
 []
 
 [AuxVariables]
   [b]
-    fv = true
-    family = MONOMIAL
-    order = CONSTANT
-  []
-  [g]
-    fv = true
-    family = MONOMIAL
-    order = CONSTANT
+    type = MooseVariableFVReal
   []
   [eta]
-    fv = true
-    family = MONOMIAL
-    order = CONSTANT
+    type = MooseVariableFVReal
   []
 []
 
-[AuxKernels]
-  [b_aux]
-    type = FunctionAux
+[Functions]
+  [b_fn]
+    type = ParsedFunction
+    expression = '0.03 * (x^2 - y^2) + 0.02 * z'
+  []
+  # level surface with a local elevation
+  [h_fn]
+    type = ParsedFunction
+    expression = '1 + 0.05 * exp(-40 * ((x - 0.7)^2 + (y + 0.2)^2 + z^2)) - b_fn'
+    symbol_names = 'b_fn'
+    symbol_values = 'b_fn'
+  []
+[]
+
+[FVICs]
+  [h]
+    type = FVFunctionIC
+    variable = h
+    function = h_fn
+  []
+  [b]
+    type = FVFunctionIC
     variable = b
-    function = bathy
-    execute_on = 'INITIAL TIMESTEP_END'
-  []
-  [g_aux]
-    type = FunctionAux
-    variable = g
-    function = 9.81
-    execute_on = 'INITIAL TIMESTEP_END'
-  []
-  [eta_aux]
-    type = ParsedAux
-    variable = eta
-    expression = 'h + b'
-    coupled_variables = 'h b'
-    execute_on = 'INITIAL TIMESTEP_END'
+    function = b_fn
   []
 []
 
 [FVKernels]
-  [th]
+  [time_h]
     type = FVTimeKernel
     variable = h
   []
-  [thu]
+  [time_hu]
     type = FVTimeKernel
     variable = hu
   []
-  [thv]
+  [time_hv]
     type = FVTimeKernel
     variable = hv
   []
-
-  [flux_h]
-    type = SWEFVHLLCFluxKernel
+  [time_hw]
+    type = FVTimeKernel
+    variable = hw
+  []
+  [flux]
+    type = SWEFVFluxKernel
     variable = h
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b
-    gravity = g
-    dry_depth = 1e-6
-    limiter = venkatakrishnan
-    spherical_frame = frame
+    bathymetry = b
   []
-  [flux_hu]
-    type = SWEFVHLLCFluxKernel
-    variable = hu
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b
-    gravity = g
-    dry_depth = 1e-6
-    limiter = venkatakrishnan
-    spherical_frame = frame
-  []
-  [flux_hv]
-    type = SWEFVHLLCFluxKernel
-    variable = hv
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b
-    gravity = g
-    dry_depth = 1e-6
-    limiter = venkatakrishnan
-    spherical_frame = frame
-  []
+[]
 
-  [hydro_hu]
-    type = SWEFVHydrostaticCorrection
-    variable = hu
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b
-    gravity = g
-    dry_depth = 1e-6
-    spherical_frame = frame
+[AuxKernels]
+  [eta]
+    type = ParsedAux
+    variable = eta
+    expression = 'h + b'
+    coupled_variables = 'h b'
   []
-  [hydro_hv]
-    type = SWEFVHydrostaticCorrection
-    variable = hv
+[]
+
+[Postprocessors]
+  [dt]
+    type = SWECFLTimeStepSize
     h = h
-    hu = hu
-    hv = hv
-    b_var = b
-    gravity = g
-    dry_depth = 1e-6
-    spherical_frame = frame
+    # margin below the default for the acute cells of the bisected icosahedron
+    cfl = 0.4
+  []
+  [volume]
+    type = ElementIntegralVariablePostprocessor
+    variable = h
   []
 []
 
 [Executioner]
   type = Transient
-  dt = 5e-3
-  num_steps = 400
-  nl_abs_tol = 1e-10
+  [TimeIntegrator]
+    type = ExplicitSSPRungeKutta
+    order = 2
+  []
+  # the waves, with a speed of sqrt(g h) = 3.1, travel around the sphere once
+  end_time = 2
+  [TimeStepper]
+    type = PostprocessorDT
+    postprocessor = dt
+  []
 []
 
 [Outputs]
   exodus = true
   csv = true
   print_linear_residuals = false
-  file_base = nonflat_surface_evolution
 []

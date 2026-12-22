@@ -28,6 +28,8 @@ protected:
   const Moose::Functor<ADReal> & _h;
   const Moose::Functor<ADReal> & _hu;
   const Moose::Functor<ADReal> & _hv;
+  /// z-momentum, or nullptr on planar meshes
+  const Moose::Functor<ADReal> * const _hw;
   /// Manning roughness coefficient n
   const Moose::Functor<ADReal> & _n;
   /// Gravitational acceleration

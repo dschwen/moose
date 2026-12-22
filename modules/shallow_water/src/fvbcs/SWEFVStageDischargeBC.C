@@ -18,7 +18,7 @@ SWEFVStageDischargeBC::validParams()
   params.addClassDescription(
       "Open boundary for subcritical shallow water flow that prescribes the free surface "
       "elevation, the normal discharge per unit width, or both. The boundary condition acts on "
-      "the water depth variable and assembles the mass and both momentum equations.");
+      "the water depth variable and assembles the mass and all momentum equations.");
   params.addParam<MooseFunctorName>("stage",
                                     "Free surface elevation, water depth plus bed elevation");
   params.addParam<MooseFunctorName>(
@@ -45,25 +45,25 @@ SWEFVStageDischargeBC::ghostState(const SWE::State<ADReal> & interior,
   using std::max;
   using std::sqrt;
 
-  const Real nx = normal(0);
-  const Real ny = normal(1);
-
-  // velocity of the boundary cell along the outward normal and along the tangent (-ny, nx)
-  const auto [u, v] = SWE::velocity(interior, _dry_depth);
-  const ADReal un = u * nx + v * ny;
-  const ADReal ut = -u * ny + v * nx;
+  // velocity of the boundary cell along the outward normal and its tangential part
+  const auto velocity = SWE::velocity(interior, _dry_depth);
+  const ADReal un = velocity * normal;
+  const ADRealVectorValue tangential_velocity = velocity - un * normal;
 
   // the bed is extrapolated, so the hydrostatic reconstruction leaves both depths unchanged
   SWE::State<ADReal> ghost;
   ghost.b = interior.b;
   ghost.h = _stage ? max((*_stage)(face, time) - interior.b, ADReal(0)) : interior.h;
 
-  // ghost momentum along the outward normal and along the tangent
-  ADReal hun, hut;
+  // ghost momentum along the outward normal; the tangential velocity is extrapolated unless both
+  // stage and discharge are prescribed
+  ADReal hun;
+  ADRealVectorValue ghost_tangential_velocity = tangential_velocity;
   if (_discharge)
   {
     hun = -(*_discharge)(face, time);
-    hut = _stage ? ADReal(0) : ADReal(ghost.h * ut);
+    if (_stage)
+      ghost_tangential_velocity = ADRealVectorValue(0, 0, 0);
   }
   else
   {
@@ -75,10 +75,8 @@ SWEFVStageDischargeBC::ghostState(const SWE::State<ADReal> & interior,
     // un + 2 c is invariant along the characteristic that travels from the boundary cell to the
     // boundary
     hun = ghost.h * (un + 2 * (celerity(interior.h) - celerity(ghost.h)));
-    hut = ghost.h * ut;
   }
 
-  ghost.hu = hun * nx - hut * ny;
-  ghost.hv = hun * ny + hut * nx;
+  ghost.q = hun * normal + ghost.h * ghost_tangential_velocity;
   return ghost;
 }

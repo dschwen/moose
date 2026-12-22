@@ -17,7 +17,7 @@ SWEFVWallBC::validParams()
   InputParameters params = SWEFVFluxBCBase::validParams();
   params.addClassDescription(
       "Impermeable free-slip wall for the shallow water equations. The boundary condition acts on "
-      "the water depth variable and assembles the mass and both momentum equations.");
+      "the water depth variable and assembles the mass and all momentum equations.");
   return params;
 }
 
@@ -30,9 +30,6 @@ SWEFVWallBC::ghostState(const SWE::State<ADReal> & interior,
                         const Moose::FaceArg & /*face*/,
                         const Moose::StateArg & /*time*/) const
 {
-  const ADReal normal_momentum = interior.hu * normal(0) + interior.hv * normal(1);
-  return {interior.h,
-          interior.hu - 2 * normal_momentum * normal(0),
-          interior.hv - 2 * normal_momentum * normal(1),
-          interior.b};
+  const ADReal normal_momentum = interior.q * normal;
+  return {interior.h, interior.q - 2 * normal_momentum * normal, interior.b};
 }

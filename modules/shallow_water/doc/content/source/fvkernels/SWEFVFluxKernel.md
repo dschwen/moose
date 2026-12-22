@@ -144,6 +144,22 @@ A state with $h \le$ `dry_depth` is treated as dry and at rest: its velocity is 
 hydrostatic reconstruction, the wave speed estimates and the velocity bounds. This avoids dividing
 the momentum by a vanishing depth.
 
+## Surface meshes
+
+On a surface mesh embedded in three dimensions, such as a sphere, the momentum is the Cartesian
+vector $(hu, hv, hw)$ tangent to the surface and [!param](/FVKernels/SWEFVFluxKernel/hw) must be
+given. The two cells adjacent to a face lie in different planes. Each side resolves its momentum
+along its own normal, which is perpendicular to the face within the plane of its cell, and along
+the tangent of the face, which both sides share. The Riemann problem is solved for these normal
+and tangential components, and each cell receives the momentum flux along its own normal. This
+transports the momentum across the fold between the two planes and accounts for the curvature of
+the surface without metric terms or a coordinate singularity at the poles. The lake at rest is
+preserved to round-off. Only `limiter = upwind` is available on surface meshes, because the cell
+gradients of the framework use a single normal per face.
+
+On the steady geostrophic flow of Williamson et al. (1992), test case 2, with
+[SWEFVCoriolisSource.md] the $L^1$ errors of depth and momentum converge at first order.
+
 ## Usage
 
 An input needs one [FVTimeKernel.md] per variable and a single `SWEFVFluxKernel`:

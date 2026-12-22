@@ -23,12 +23,20 @@ SWEFVFluxBCBase::SWEFVFluxBCBase(const InputParameters & params)
     _h(getFunctor<ADReal>(_var.name())),
     _hu(getFunctor<ADReal>("hu")),
     _hv(getFunctor<ADReal>("hv")),
+    _hw(isCoupled("hw") ? &getFunctor<ADReal>("hw") : nullptr),
     _b(getFunctor<ADReal>("bathymetry")),
     _g(getFunctor<ADReal>("gravity")),
-    _vars({{&_var, getFieldVar("hu", 0), getFieldVar("hv", 0)}}),
+    _vars({&_var, getFieldVar("hu", 0), getFieldVar("hv", 0)}),
     _flux_type(getParam<MooseEnum>("flux").getEnum<SWE::FluxType>()),
     _dry_depth(getParam<Real>("dry_depth"))
 {
+  if (_hw)
+    _vars.push_back(getFieldVar("hw", 0));
+  else if (_subproblem.mesh().getMesh().spatial_dimension() == 3)
+    paramError("hw",
+               "On a surface mesh embedded in three dimensions the momentum has three Cartesian "
+               "components and 'hw' must be provided.");
+
   for (const auto * const var : _vars)
     if (!var->isFV() || var->kind() != Moose::VarKindType::VAR_SOLVER)
       paramError("variable",
@@ -69,31 +77,33 @@ SWEFVFluxBCBase::assemble(const FaceInfo & fi, const Assemble what)
   updateCurrentFace(fi);
   const bool on_elem_side = _face_type == FaceInfo::VarFaceNeighbors::ELEM;
   const Elem & elem = on_elem_side ? fi.elem() : fi.neighbor();
-  const RealVectorValue normal = (on_elem_side ? 1.0 : -1.0) * fi.normal();
+  const auto frame = SWE::faceFrame(fi, _hw != nullptr);
+  const RealVectorValue normal =
+      on_elem_side ? frame.n_elem : RealVectorValue(-frame.n_neighbor);
 
   // the boundary cell state is used at the face without reconstruction
   const auto time = determineState();
   const Moose::ElemArg elem_arg{&elem, false};
   const auto g = _g(elem_arg, time);
-  const SWE::State<ADReal> interior = {max(_h(elem_arg, time), ADReal(0)),
-                                       _hu(elem_arg, time),
-                                       _hv(elem_arg, time),
-                                       _b(elem_arg, time)};
+  const SWE::State<ADReal> interior = {
+      max(_h(elem_arg, time), ADReal(0)),
+      {_hu(elem_arg, time), _hv(elem_arg, time), _hw ? (*_hw)(elem_arg, time) : ADReal(0)},
+      _b(elem_arg, time)};
   const auto ghost = ghostState(interior, g, normal, singleSidedFaceArg(&fi), time);
 
   const auto [interior_star, ghost_star] =
       SWE::hydrostaticReconstruction(interior, ghost, _dry_depth);
-  const auto flux =
-      SWE::numericalFlux(interior_star, ghost_star, g, normal, _flux_type, _dry_depth);
+  const auto flux = SWE::numericalFlux(
+      interior_star, ghost_star, g, normal, normal, frame.t, _flux_type, _dry_depth);
   const auto p = SWE::bedSlopePressure(g, interior.h, interior.b, interior, interior_star.h);
 
   const Real area = fi.faceArea() * fi.faceCoord();
-  const std::array<ADReal, 3> residuals = {
-      {area * flux[0], area * (flux[1] + p * normal(0)), area * (flux[2] + p * normal(1))}};
+  const ADReal mass_residual = area * flux[0];
+  const ADRealVectorValue momentum_residual = area * ((flux[1] + p) * normal + flux[2] * frame.t);
 
-  for (const auto k : make_range(3))
+  for (const auto k : index_range(_vars))
   {
-    const std::array<ADReal, 1> residual = {{residuals[k]}};
+    const std::array<ADReal, 1> residual = {{k == 0 ? mass_residual : momentum_residual(k - 1)}};
     const std::array<dof_id_type, 1> dof = {
         {elem.dof_number(_sys.number(), _vars[k]->number(), 0)}};
     const auto scaling = _vars[k]->scalingFactor();

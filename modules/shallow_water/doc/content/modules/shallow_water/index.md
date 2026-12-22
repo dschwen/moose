@@ -8,7 +8,9 @@ discretization paths with separate sets of objects.
 
 These objects use the MOOSE finite volume system (`MooseVariableFVReal` variables, `FVKernels`,
 `FVBCs`). The flux kernel and the boundary conditions are each declared once, on `variable = h`,
-and assemble the mass and both momentum equations with automatic differentiation. The scheme is
+and assemble the mass and all momentum equations with automatic differentiation. On a surface
+mesh embedded in three dimensions, such as a sphere, the momentum is a Cartesian vector with the
+third component `hw`. The scheme is
 well-balanced (a lake at rest over a non-flat bed is preserved) and handles wet-dry fronts; see
 [SWEFVFluxKernel.md] for the formulation.
 
@@ -18,6 +20,7 @@ well-balanced (a lake at rest over a non-flat bed is preserved) and handles wet-
 - [SWEFVOutflowBC.md]: Outflow boundary.
 - [SWEFVStageDischargeBC.md]: Boundary with prescribed stage or discharge.
 - [SWEFVFrictionSource.md]: Bed friction source for the momentum equations.
+- [SWEFVCoriolisSource.md]: Coriolis force in a rotating frame, for planar meshes and spheres.
 - [SWECFLTimeStepSize.md]: CFL-limited time step size for explicit time integration.
 
 Each variable additionally needs an [FVTimeKernel.md].
@@ -44,7 +47,6 @@ flux, the boundary flux and the slope limiting, with hand-coded approximate Jaco
   (h, hu, hv) for the multi-dimensional limiters.
 - [SlopeLimitingBarthJespersen](SlopeLimitingBarthJespersen.md): Barth-Jespersen limiter.
 - [SlopeLimitingVenkatakrishnan](SlopeLimitingVenkatakrishnan.md): Venkatakrishnan limiter.
-- [SphericalFrame](SphericalFrame.md): Tangent frames on a spherical surface mesh.
 
 ## Benchmarks
 
@@ -52,3 +54,7 @@ flux, the boundary flux and the slope limiting, with hand-coded approximate Jaco
 paths, `stoker_fv.i` (finite volume objects) and `stoker.i` (rdg-module based objects). Both start
 from the exact self-similar solution and report the L1 errors of depth and momentum against it for
 convergence studies under mesh and time step refinement.
+
+`test/tests/benchmarks/dam_break_ritter` is the dry-bed dam break of Ritter (1892) and
+`test/tests/benchmarks/geostrophic_sphere` the steady geostrophic flow on a rotating sphere of
+Williamson et al. (1992), test case 2, both for the finite volume objects.

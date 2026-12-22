@@ -18,7 +18,7 @@ SWEFVOutflowBC::validParams()
   params.addClassDescription(
       "Transmissive outflow boundary for the shallow water equations, which extrapolates the "
       "state of the boundary cell. The boundary condition acts on the water depth variable and "
-      "assembles the mass and both momentum equations.");
+      "assembles the mass and all momentum equations.");
   return params;
 }
 

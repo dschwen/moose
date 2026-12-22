@@ -15,7 +15,8 @@ coefficient. This is the friction slope $n^2 |\mathbf{u}| u_i / h^{4/3}$ multipl
 written in the conserved variables.
 
 The component is selected by the [!param](/FVKernels/SWEFVFrictionSource/variable), so the two
-momentum equations each need their own kernel. Cells with $h \le$
+momentum equations each need their own kernel. On a surface mesh embedded in three dimensions the
+momentum has the third component [!param](/FVKernels/SWEFVFrictionSource/hw). Cells with $h \le$
 [!param](/FVKernels/SWEFVFrictionSource/dry_depth) contribute no friction.
 [!param](/FVKernels/SWEFVFrictionSource/manning_coefficient) and
 [!param](/FVKernels/SWEFVFrictionSource/gravity) are functors and may vary in space and time.

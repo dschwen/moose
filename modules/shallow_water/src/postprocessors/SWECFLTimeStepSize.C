@@ -24,6 +24,8 @@ SWECFLTimeStepSize::validParams()
   params.addRequiredParam<MooseFunctorName>("h", "Water depth");
   params.addRequiredParam<MooseFunctorName>("hu", "x-momentum per unit area, h*u");
   params.addRequiredParam<MooseFunctorName>("hv", "y-momentum per unit area, h*v");
+  params.addParam<MooseFunctorName>(
+      "hw", "z-momentum per unit area, h*w, on a surface mesh embedded in three dimensions");
   // standard acceleration of gravity in m/s^2
   params.addParam<MooseFunctorName>("gravity", "9.81", "Gravitational acceleration");
   // Second-order strong stability preserving Runge-Kutta time integration with a limited linear
@@ -51,6 +53,7 @@ SWECFLTimeStepSize::SWECFLTimeStepSize(const InputParameters & parameters)
     _h(getFunctor<Real>("h")),
     _hu(getFunctor<Real>("hu")),
     _hv(getFunctor<Real>("hv")),
+    _hw(isParamValid("hw") ? &getFunctor<Real>("hw") : nullptr),
     _g(getFunctor<Real>("gravity")),
     _dry_depth(getParam<Real>("dry_depth")),
     _dt(std::numeric_limits<Real>::max())
@@ -70,12 +73,15 @@ SWECFLTimeStepSize::execute()
   const auto time = determineState();
 
   // the bed elevation does not enter the wave speeds
-  const SWE::State<Real> state = {_h(elem_arg, time), _hu(elem_arg, time), _hv(elem_arg, time), 0};
+  const SWE::State<Real> state = {
+      _h(elem_arg, time),
+      {_hu(elem_arg, time), _hv(elem_arg, time), _hw ? (*_hw)(elem_arg, time) : 0},
+      0};
   if (state.h <= _dry_depth)
     return;
 
-  const auto [u, v] = SWE::velocity(state, _dry_depth);
-  const Real wave_speed = std::sqrt(u * u + v * v) + std::sqrt(_g(elem_arg, time) * state.h);
+  const Real wave_speed =
+      SWE::velocity(state, _dry_depth).norm() + std::sqrt(_g(elem_arg, time) * state.h);
   _dt = std::min(_dt, _cfl * _current_elem->hmin() / wave_speed);
 }
 

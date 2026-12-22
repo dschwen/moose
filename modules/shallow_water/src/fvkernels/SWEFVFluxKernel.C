@@ -20,7 +20,7 @@ SWEFVFluxKernel::validParams()
   params += SWE::fluxParams();
   params.addClassDescription(
       "Well-balanced HLL or HLLC face fluxes of the shallow water equations. The kernel acts on "
-      "the water depth variable and assembles the mass and both momentum equations.");
+      "the water depth variable and assembles the mass and all momentum equations.");
   MooseEnum limiter = Moose::FV::moose_limiter_type;
   limiter = "upwind";
   params.addParam<MooseEnum>(
@@ -38,13 +38,29 @@ SWEFVFluxKernel::SWEFVFluxKernel(const InputParameters & params)
     _h(getFunctor<ADReal>(_var.name())),
     _hu(getFunctor<ADReal>("hu")),
     _hv(getFunctor<ADReal>("hv")),
+    _hw(isCoupled("hw") ? &getFunctor<ADReal>("hw") : nullptr),
     _b(getFunctor<ADReal>("bathymetry")),
     _g(getFunctor<ADReal>("gravity")),
-    _vars({{&_var, getFieldVar("hu", 0), getFieldVar("hv", 0)}}),
+    _vars({&_var, getFieldVar("hu", 0), getFieldVar("hv", 0)}),
     _flux_type(getParam<MooseEnum>("flux").getEnum<SWE::FluxType>()),
     _limiter_type(Moose::FV::LimiterType(int(getParam<MooseEnum>("limiter")))),
     _dry_depth(getParam<Real>("dry_depth"))
 {
+  if (_hw)
+  {
+    _vars.push_back(getFieldVar("hw", 0));
+    // Cell gradients are computed with a single normal per face, which cannot lie in the planes
+    // of both adjacent cells of a curved surface. The gradient of a constant field then does not
+    // vanish and a linear reconstruction would neither be consistent nor well-balanced.
+    if (_limiter_type != Moose::FV::LimiterType::Upwind)
+      paramError("limiter",
+                 "Only 'upwind' is supported on a surface mesh embedded in three dimensions.");
+  }
+  else if (_subproblem.mesh().getMesh().spatial_dimension() == 3)
+    paramError("hw",
+               "On a surface mesh embedded in three dimensions the momentum has three Cartesian "
+               "components and 'hw' must be provided.");
+
   for (const auto * const var : _vars)
     if (!var->isFV() || var->kind() != Moose::VarKindType::VAR_SOLVER)
       paramError("variable",
@@ -80,7 +96,17 @@ SWE::State<ADReal>
 SWEFVFluxKernel::faceState(const Moose::FaceArg & face, const Moose::StateArg & time) const
 {
   using std::max;
-  return {max(_h(face, time), ADReal(0)), _hu(face, time), _hv(face, time), _b(face, time)};
+  return {max(_h(face, time), ADReal(0)),
+          {_hu(face, time), _hv(face, time), _hw ? (*_hw)(face, time) : ADReal(0)},
+          _b(face, time)};
+}
+
+SWE::State<ADReal>
+SWEFVFluxKernel::elemState(const Moose::ElemArg & elem, const Moose::StateArg & time) const
+{
+  return {_h(elem, time),
+          {_hu(elem, time), _hv(elem, time), _hw ? (*_hw)(elem, time) : ADReal(0)},
+          _b(elem, time)};
 }
 
 bool
@@ -124,14 +150,8 @@ SWEFVFluxKernel::assemble(const FaceInfo & fi, const Assemble what)
   auto right = faceState(makeFace(fi, limiter, false, false, &time), time);
   const auto g = _g(makeCDFace(fi), time);
 
-  const auto elem_arg = elemArg();
-  const auto neighbor_arg = neighborArg();
-  const SWE::State<ADReal> elem_state = {
-      _h(elem_arg, time), _hu(elem_arg, time), _hv(elem_arg, time), _b(elem_arg, time)};
-  const SWE::State<ADReal> neighbor_state = {_h(neighbor_arg, time),
-                                             _hu(neighbor_arg, time),
-                                             _hv(neighbor_arg, time),
-                                             _b(neighbor_arg, time)};
+  const auto elem_state = elemState(elemArg(), time);
+  const auto neighbor_state = elemState(neighborArg(), time);
   if (limiter != Moose::FV::LimiterType::Upwind)
   {
     SWE::boundVelocity(left, elem_state, neighbor_state, _dry_depth);
@@ -139,26 +159,29 @@ SWEFVFluxKernel::assemble(const FaceInfo & fi, const Assemble what)
   }
 
   const auto [left_star, right_star] = SWE::hydrostaticReconstruction(left, right, _dry_depth);
-  const auto flux = SWE::numericalFlux(left_star, right_star, g, _normal, _flux_type, _dry_depth);
+  const auto frame = SWE::faceFrame(fi, _hw != nullptr);
+  const auto flux = SWE::numericalFlux(
+      left_star, right_star, g, frame.n_elem, frame.n_neighbor, frame.t, _flux_type, _dry_depth);
 
   const auto p_elem = SWE::bedSlopePressure(g, elem_state.h, elem_state.b, left, left_star.h);
   const auto p_neighbor =
       SWE::bedSlopePressure(g, neighbor_state.h, neighbor_state.b, right, right_star.h);
 
-  // The normal points out of the element and into the neighbor
+  // The normals point out of the element and into the neighbor. Each side receives the momentum
+  // flux along its own normal.
   const Real area = fi.faceArea() * fi.faceCoord();
-  const std::array<ADReal, 3> elem_residuals = {{area * flux[0],
-                                                 area * (flux[1] + p_elem * _normal(0)),
-                                                 area * (flux[2] + p_elem * _normal(1))}};
-  const std::array<ADReal, 3> neighbor_residuals = {{-area * flux[0],
-                                                     -area * (flux[1] + p_neighbor * _normal(0)),
-                                                     -area * (flux[2] + p_neighbor * _normal(1))}};
+  const ADReal mass_residual = area * flux[0];
+  const ADRealVectorValue elem_momentum_residual =
+      area * ((flux[1] + p_elem) * frame.n_elem + flux[2] * frame.t);
+  const ADRealVectorValue neighbor_momentum_residual =
+      -area * ((flux[1] + p_neighbor) * frame.n_neighbor + flux[2] * frame.t);
 
-  const auto add = [&](const Elem & elem, const std::array<ADReal, 3> & residuals)
+  const auto add =
+      [&](const Elem & elem, const ADReal & mass, const ADRealVectorValue & momentum)
   {
-    for (const auto k : make_range(3))
+    for (const auto k : index_range(_vars))
     {
-      const std::array<ADReal, 1> residual = {{residuals[k]}};
+      const std::array<ADReal, 1> residual = {{k == 0 ? mass : momentum(k - 1)}};
       const std::array<dof_id_type, 1> dof = {
           {elem.dof_number(_sys.number(), _vars[k]->number(), 0)}};
       const auto scaling = _vars[k]->scalingFactor();
@@ -177,6 +200,6 @@ SWEFVFluxKernel::assemble(const FaceInfo & fi, const Assemble what)
     }
   };
 
-  add(fi.elem(), elem_residuals);
-  add(fi.neighbor(), neighbor_residuals);
+  add(fi.elem(), mass_residual, elem_momentum_residual);
+  add(fi.neighbor(), -mass_residual, neighbor_momentum_residual);
 }

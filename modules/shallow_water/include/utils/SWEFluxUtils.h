@@ -20,10 +20,15 @@
 #include <utility>
 
 class InputParameters;
+class FaceInfo;
+namespace libMesh
+{
+class Elem;
+}
 
 /**
  * Face-local building blocks of the finite volume discretization of the shallow water equations
- * for the conserved variables (h, hu, hv). All functions are templated on the scalar type so that
+ * for the water depth h and the momentum vector q = h u. All functions are templated on the scalar type so that
  * they serve both residual (Real) and automatic differentiation (ADReal) evaluations.
  */
 namespace SWE
@@ -41,27 +46,53 @@ MooseEnum fluxTypeOptions();
 /// Parameters shared by the objects that evaluate the numerical flux
 InputParameters fluxParams();
 
-/// Water depth, momentum and bed elevation on one side of a face
+/// Water depth, Cartesian momentum vector and bed elevation on one side of a face
 template <typename T>
 struct State
 {
   T h;
-  T hu;
-  T hv;
+  libMesh::VectorValue<T> q;
   T b;
 };
+
+/**
+ * Directions in which the momentum is resolved at a face. On a planar mesh both normals are the
+ * face normal. On a surface embedded in three dimensions the two cells adjacent to a face lie in
+ * different planes: each side then has its own normal, perpendicular to the face within the plane
+ * of its cell, while the tangent along the face is common to both. Projecting the momentum of
+ * each cell onto its own normal and applying the flux along it transports the momentum across
+ * the fold between the two planes, which is how the curvature of the surface enters the scheme.
+ */
+struct FaceFrame
+{
+  /// unit normal in the plane of the element, pointing out of the element
+  libMesh::VectorValue<Real> n_elem;
+  /// unit normal in the plane of the neighbor, pointing into the neighbor
+  libMesh::VectorValue<Real> n_neighbor;
+  /// unit tangent along the face
+  libMesh::VectorValue<Real> t;
+};
+
+/**
+ * Frame of a face
+ * @param embedded_surface whether the mesh is a surface embedded in three dimensions
+ */
+FaceFrame faceFrame(const FaceInfo & fi, bool embedded_surface);
+
+/// Unit normal of a two-dimensional element embedded in three dimensions
+libMesh::VectorValue<Real> surfaceNormal(const libMesh::Elem & elem);
 
 /**
  * Velocity of a state. Cells shallower than dry_depth are treated as being at rest, which avoids
  * dividing the momentum by a vanishing depth.
  */
 template <typename T>
-std::pair<T, T>
+libMesh::VectorValue<T>
 velocity(const State<T> & s, const Real dry_depth)
 {
   if (MetaPhysicL::raw_value(s.h) <= dry_depth)
-    return {T(0), T(0)};
-  return {s.hu / s.h, s.hv / s.h};
+    return libMesh::VectorValue<T>(T(0), T(0), T(0));
+  return s.q / s.h;
 }
 
 /**
@@ -80,11 +111,11 @@ boundVelocity(State<T> & face,
   using std::max;
   using std::min;
 
-  const auto [u, v] = velocity(face, dry_depth);
-  const auto [ua, va] = velocity(cell_a, dry_depth);
-  const auto [ub, vb] = velocity(cell_b, dry_depth);
-  face.hu = face.h * max(min(u, max(ua, ub)), min(ua, ub));
-  face.hv = face.h * max(min(v, max(va, vb)), min(va, vb));
+  const auto u = velocity(face, dry_depth);
+  const auto ua = velocity(cell_a, dry_depth);
+  const auto ub = velocity(cell_b, dry_depth);
+  for (const auto i : make_range(Moose::dim))
+    face.q(i) = face.h * max(min(u(i), max(ua(i), ub(i))), min(ua(i), ub(i)));
 }
 
 /**
@@ -104,9 +135,7 @@ hydrostaticReconstruction(const State<T> & left, const State<T> & right, const R
     State<T> r;
     r.b = b_star;
     r.h = max(T(s.h + s.b - b_star), T(0));
-    const auto [u, v] = velocity(s, dry_depth);
-    r.hu = r.h * u;
-    r.hv = r.h * v;
+    r.q = r.h * velocity(s, dry_depth);
     return r;
   };
 
@@ -114,8 +143,12 @@ hydrostaticReconstruction(const State<T> & left, const State<T> & right, const R
 }
 
 /**
- * Numerical flux through a face with unit normal n pointing from the left to the right state.
- * @return the flux of (h, hu, hv) in Cartesian components
+ * Numerical flux through a face from the left to the right state.
+ * @param n_left unit normal on the left side, pointing toward the right state
+ * @param n_right unit normal on the right side, pointing away from the left state
+ * @param t unit tangent along the face
+ * @return the fluxes of mass, normal momentum and tangential momentum. The momentum fluxes act
+ * along the normal and the tangent of the side they are applied to.
  *
  * The wave speed estimates are those of Toro, "Shock-Capturing Methods for Free-Surface Shallow
  * Flows" (2001), ch. 10, including the dry-bed limits. The HLLC flux differs from HLL only in the
@@ -127,7 +160,9 @@ std::array<T, 3>
 numericalFlux(const State<T> & left,
               const State<T> & right,
               const T & g,
-              const libMesh::VectorValue<Real> & n,
+              const libMesh::VectorValue<Real> & n_left,
+              const libMesh::VectorValue<Real> & n_right,
+              const libMesh::VectorValue<Real> & t,
               const FluxType type,
               const Real dry_depth)
 {
@@ -140,16 +175,13 @@ numericalFlux(const State<T> & left,
   if (!wet_l && !wet_r)
     return {{T(0), T(0), T(0)}};
 
-  const Real nx = n(0);
-  const Real ny = n(1);
-
   // normal and tangential velocities and gravity wave celerities
-  const auto [ul, vl] = velocity(left, dry_depth);
-  const auto [ur, vr] = velocity(right, dry_depth);
-  const T unl = ul * nx + vl * ny;
-  const T utl = -ul * ny + vl * nx;
-  const T unr = ur * nx + vr * ny;
-  const T utr = -ur * ny + vr * nx;
+  const auto vel_l = velocity(left, dry_depth);
+  const auto vel_r = velocity(right, dry_depth);
+  const T unl = vel_l * n_left;
+  const T utl = vel_l * t;
+  const T unr = vel_r * n_right;
+  const T utr = vel_r * t;
   const T cl = wet_l ? T(sqrt(g * left.h)) : T(0);
   const T cr = wet_r ? T(sqrt(g * right.h)) : T(0);
 
@@ -199,8 +231,7 @@ numericalFlux(const State<T> & left,
     }
   }
 
-  // rotate the momentum flux back into Cartesian components
-  return {{f[0], f[1] * nx - f[2] * ny, f[1] * ny + f[2] * nx}};
+  return f;
 }
 
 /**

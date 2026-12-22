@@ -21,6 +21,8 @@ SWEFVFrictionSource::validParams()
   params.addRequiredParam<MooseFunctorName>("h", "Water depth");
   params.addRequiredParam<MooseFunctorName>("hu", "x-momentum per unit area, h*u");
   params.addRequiredParam<MooseFunctorName>("hv", "y-momentum per unit area, h*v");
+  params.addParam<MooseFunctorName>(
+      "hw", "z-momentum per unit area, h*w, on a surface mesh embedded in three dimensions");
   params.addRequiredParam<MooseFunctorName>("manning_coefficient",
                                             "Manning roughness coefficient n");
   // standard acceleration of gravity in m/s^2
@@ -39,13 +41,16 @@ SWEFVFrictionSource::SWEFVFrictionSource(const InputParameters & params)
     _h(getFunctor<ADReal>("h")),
     _hu(getFunctor<ADReal>("hu")),
     _hv(getFunctor<ADReal>("hv")),
+    _hw(isParamValid("hw") ? &getFunctor<ADReal>("hw") : nullptr),
     _n(getFunctor<ADReal>("manning_coefficient")),
     _g(getFunctor<ADReal>("gravity")),
     _dry_depth(getParam<Real>("dry_depth"))
 {
   if (_var.name() != getParam<MooseFunctorName>("hu") &&
-      _var.name() != getParam<MooseFunctorName>("hv"))
-    paramError("variable", "The kernel must act on one of the momentum variables 'hu' or 'hv'.");
+      _var.name() != getParam<MooseFunctorName>("hv") &&
+      !(_hw && _var.name() == getParam<MooseFunctorName>("hw")))
+    paramError("variable",
+               "The kernel must act on one of the momentum variables 'hu', 'hv' or 'hw'.");
 }
 
 ADReal
@@ -63,7 +68,12 @@ SWEFVFrictionSource::computeQpResidual()
 
   const auto hu = _hu(elem_arg, time);
   const auto hv = _hv(elem_arg, time);
-  const ADReal q_sq = hu * hu + hv * hv;
+  ADReal q_sq = hu * hu + hv * hv;
+  if (_hw)
+  {
+    const auto hw = (*_hw)(elem_arg, time);
+    q_sq += hw * hw;
+  }
   // |q| q_i is continuously differentiable with a vanishing gradient at q = 0, but the derivative
   // of the square root is singular there. Returning a zero without derivatives at rest is
   // therefore the exact residual and Jacobian, and no regularization of |q| is needed.

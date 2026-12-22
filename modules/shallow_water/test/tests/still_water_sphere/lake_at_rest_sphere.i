@@ -1,210 +1,154 @@
+# Lake at rest on a sphere. The water surface eta = h + b is level over a non-flat bed and the
+# water is at rest; the scheme must keep the momentum at round-off. The momentum is a Cartesian
+# vector (hu, hv, hw) tangent to the surface.
+
+depth = 3
+bathymetry = bump
+
+[GlobalParams]
+  hu = hu
+  hv = hv
+  hw = hw
+[]
+
 [Mesh]
   [sphere]
     type = SphereSurfaceMeshGenerator
-    radius = 1.0
-    depth = 3
-  []
-[]
-
-[GlobalParams]
-  family = MONOMIAL
-  order = CONSTANT
-[]
-
-[UserObjects]
-  [frame]
-    type = SphericalFrame
+    radius = 1
+    depth = ${depth}
   []
 []
 
 [Variables]
   [h]
-    fv = true
+    type = MooseVariableFVReal
   []
   [hu]
-    fv = true
+    type = MooseVariableFVReal
   []
   [hv]
-    fv = true
+    type = MooseVariableFVReal
   []
-[]
-
-[Functions]
-  [eta0]
-    type = ConstantFunction
-    value = 1.0
-  []
-  [bump]
-    type = ParsedFunction
-    expression = "0.05*exp(-25*((x-1)^2 + y^2 + z^2))" # small bump near (1,0,0)
-  []
-  [h_init]
-    type = ParsedFunction
-    expression = "max(eta - b, 0)"
-    symbol_names = 'eta b'
-    symbol_values = 'eta0 bump'
-  []
-[]
-
-[ICs]
-  [h0]
-    type = FunctionIC
-    variable = h
-    function = h_init
-  []
-  [hu0]
-    type = ConstantIC
-    variable = hu
-    value = 0
-  []
-  [hv0]
-    type = ConstantIC
-    variable = hv
-    value = 0
+  [hw]
+    type = MooseVariableFVReal
   []
 []
 
 [AuxVariables]
   [b]
-    fv = true
-    family = MONOMIAL
-    order = CONSTANT
-  []
-  [g]
-    fv = true
-    family = MONOMIAL
-    order = CONSTANT
+    type = MooseVariableFVReal
   []
   [eta]
-    fv = true
-    family = MONOMIAL
-    order = CONSTANT
+    type = MooseVariableFVReal
   []
 []
 
-[AuxKernels]
-  [b_aux]
-    type = FunctionAux
+[Functions]
+  # single bump near (1, 0, 0)
+  [bump]
+    type = ParsedFunction
+    expression = '0.05 * exp(-25 * ((x - 1)^2 + y^2 + z^2))'
+  []
+  # zonal ridge with a local bump
+  [rough]
+    type = ParsedFunction
+    expression = '0.03 * (x^2 - y^2) + 0.04 * exp(-30 * ((x - 0.6)^2 + (y - 0.1)^2 + (z - 0.1)^2)) + 0.03'
+  []
+  [h_fn]
+    type = ParsedFunction
+    expression = '1 - b_fn'
+    symbol_names = 'b_fn'
+    symbol_values = '${bathymetry}'
+  []
+[]
+
+[FVICs]
+  [h]
+    type = FVFunctionIC
+    variable = h
+    function = h_fn
+  []
+  [b]
+    type = FVFunctionIC
     variable = b
-    function = bump
-    execute_on = 'INITIAL'
-  []
-  [g_aux]
-    type = FunctionAux
-    variable = g
-    function = 9.81
-    execute_on = 'INITIAL'
-  []
-  [eta_aux]
-    type = ParsedAux
-    variable = eta
-    expression = 'h + b'
-    coupled_variables = 'h b'
-    execute_on = 'INITIAL TIMESTEP_END'
+    function = ${bathymetry}
   []
 []
 
 [FVKernels]
-  [th]
+  [time_h]
     type = FVTimeKernel
     variable = h
   []
-  [thu]
+  [time_hu]
     type = FVTimeKernel
     variable = hu
   []
-  [thv]
+  [time_hv]
     type = FVTimeKernel
     variable = hv
   []
-
-  [flux_h]
+  [time_hw]
+    type = FVTimeKernel
+    variable = hw
+  []
+  [flux]
     type = SWEFVFluxKernel
     variable = h
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b
-    gravity = g
-    dry_depth = 1e-6
-    limiter = venkatakrishnan
-    spherical_frame = frame
+    bathymetry = b
   []
-  [flux_hu]
-    type = SWEFVFluxKernel
-    variable = hu
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b
-    gravity = g
-    dry_depth = 1e-6
-    limiter = venkatakrishnan
-    spherical_frame = frame
-  []
-  [flux_hv]
-    type = SWEFVFluxKernel
-    variable = hv
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b
-    gravity = g
-    dry_depth = 1e-6
-    limiter = venkatakrishnan
-    spherical_frame = frame
-  []
+[]
 
-  [hydro_hu]
-    type = SWEFVHydrostaticCorrection
-    variable = hu
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b
-    gravity = g
-    dry_depth = 1e-6
-    spherical_frame = frame
+[AuxKernels]
+  [eta]
+    type = ParsedAux
+    variable = eta
+    expression = 'h + b'
+    coupled_variables = 'h b'
   []
-  [hydro_hv]
-    type = SWEFVHydrostaticCorrection
+[]
+
+[Postprocessors]
+  [eta_min]
+    type = ElementExtremeValue
+    variable = eta
+    value_type = min
+  []
+  [eta_max]
+    type = ElementExtremeValue
+    variable = eta
+    value_type = max
+  []
+  [hu_max]
+    type = ElementExtremeValue
+    variable = hu
+    value_type = max_abs
+  []
+  [hv_max]
+    type = ElementExtremeValue
     variable = hv
-    h = h
-    hu = hu
-    hv = hv
-    b_var = b
-    gravity = g
-    dry_depth = 1e-6
-    spherical_frame = frame
+    value_type = max_abs
+  []
+  [hw_max]
+    type = ElementExtremeValue
+    variable = hw
+    value_type = max_abs
   []
 []
 
 [Executioner]
   type = Transient
-  dt = 1e-2
-  num_steps = 5
-  nl_abs_tol = 1e-12
-  petsc_options_iname = '-pc_type -ksp_type'
-  petsc_options_value = 'lu preonly'
-[]
-
-[Postprocessors]
-  [min_eta]
-    type = ElementExtremeValue
-    variable = eta
-    value_type = min
-    execute_on = 'INITIAL TIMESTEP_END'
+  # explicit steps advance the solution even though the initial residual is at round-off
+  [TimeIntegrator]
+    type = ExplicitSSPRungeKutta
+    order = 2
   []
-  [max_eta]
-    type = ElementExtremeValue
-    variable = eta
-    value_type = max
-    execute_on = 'INITIAL TIMESTEP_END'
-  []
+  # about half the CFL limit of the finer mesh for the gravity wave speed sqrt(g h) = 3.1
+  dt = 0.005
+  num_steps = 10
 []
 
 [Outputs]
   csv = true
-  print_linear_residuals = false
-  file_base = lake_at_rest_sphere
+  execute_on = FINAL
 []

@@ -35,6 +35,8 @@ protected:
   const Moose::Functor<Real> & _h;
   const Moose::Functor<Real> & _hu;
   const Moose::Functor<Real> & _hv;
+  /// z-momentum, or nullptr on planar meshes
+  const Moose::Functor<Real> * const _hw;
   /// Gravitational acceleration
   const Moose::Functor<Real> & _g;
 

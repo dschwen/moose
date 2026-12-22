@@ -16,7 +16,7 @@
  * Base class of shallow water boundary conditions that are imposed through a ghost state. The
  * boundary flux is the numerical flux between the state of the boundary cell and the ghost state
  * that a derived class provides. Like SWEFVFluxKernel, the boundary condition acts on the water
- * depth variable and assembles the mass and both momentum equations.
+ * depth variable and assembles the mass and all momentum equations.
  */
 class SWEFVFluxBCBase : public FVFluxBC
 {
@@ -60,13 +60,15 @@ protected:
   const Moose::Functor<ADReal> & _h;
   const Moose::Functor<ADReal> & _hu;
   const Moose::Functor<ADReal> & _hv;
+  /// z-momentum, or nullptr on planar meshes
+  const Moose::Functor<ADReal> * const _hw;
   /// Bed elevation
   const Moose::Functor<ADReal> & _b;
   /// Gravitational acceleration
   const Moose::Functor<ADReal> & _g;
 
-  /// The variables whose equations are assembled, in the order h, hu, hv
-  const std::array<const MooseVariableFieldBase *, 3> _vars;
+  /// The variables whose equations are assembled, in the order h, hu, hv and, if present, hw
+  std::vector<const MooseVariableFieldBase *> _vars;
 
   const SWE::FluxType _flux_type;
   const Real _dry_depth;
