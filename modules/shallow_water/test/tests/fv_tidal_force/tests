@@ -1,0 +1,11 @@
+[Tests]
+  issues = '#31408'
+  design = 'SWEFVTidalForce.md'
+
+  [global_tide]
+    type = CSVDiff
+    input = global_tide.i
+    csvdiff = global_tide_out.csv
+    requirement = 'The system shall model the tides that the Sun and the Moon raise in a global ocean of uniform depth on the rotating Earth, with their positions computed from the date and time of the simulation.'
+  []
+[]

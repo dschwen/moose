@@ -1,5 +1,5 @@
 # Jacobian test of the shallow water finite volume objects on a sphere, where the momentum is a
-# Cartesian vector (hu, hv, hw): face fluxes, Coriolis force and bed friction for a smooth wet
+# Cartesian vector (hu, hv, hw): face fluxes, Coriolis force, tidal force and bed friction for a smooth wet
 # state over a non-constant bed.
 
 flux = hllc
@@ -14,6 +14,10 @@ flux = hllc
   rotation_vector = '3 -2 5'
   # unphysically rough bed, for the same reason
   manning_coefficient = 0.3
+  start_datetime = '2025-09-08 17:00'
+  # The mesh is a unit sphere instead of the Earth, so the mass of the Moon is scaled up such
+  # that its tidal acceleration mu_moon / moon_distance^3 is of order one
+  mu_moon = 1e26
 []
 
 [Mesh]
@@ -131,6 +135,18 @@ flux = hllc
   []
   [coriolis_hw]
     type = SWEFVCoriolisSource
+    variable = hw
+  []
+  [tide_hu]
+    type = SWEFVTidalForce
+    variable = hu
+  []
+  [tide_hv]
+    type = SWEFVTidalForce
+    variable = hv
+  []
+  [tide_hw]
+    type = SWEFVTidalForce
     variable = hw
   []
   [friction_hu]
