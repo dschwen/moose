@@ -8,8 +8,8 @@
 # Here k = 0.024525 and |q0| = sqrt(1.25), so that at t = 1 the momentum is q0 / 1.0274198,
 # i.e. hu = 0.973312 and hv = 0.486656, up to the first-order error of the implicit Euler steps.
 #
-# The time step limit is cfl * dx / (|q| / h + sqrt(g h)) with dx = 0.25, which is 0.029619 for
-# the exact state at t = 1.
+# The time step limit is cfl * dx / (|q| / h + sqrt(g h)) with the cell size dx = 0.25, which is
+# 0.029619 for the exact state at t = 1.
 
 g = 9.81
 n = 0.05

@@ -133,8 +133,6 @@ limiter = upwind
   [dt]
     type = SWECFLTimeStepSize
     h = h
-    # margin below the default for the acute cells of the bisected icosahedron
-    cfl = 0.4
   []
   [l1_h]
     type = ElementL1Error

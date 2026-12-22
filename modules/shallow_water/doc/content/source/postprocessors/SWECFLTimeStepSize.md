@@ -5,13 +5,15 @@
 The time step is
 
 \begin{equation}
-\Delta t = C \min_{K} \frac{h_{\min,K}}{|\mathbf{u}_K| + \sqrt{g h_K}},
+\Delta t = C \min_{K} \frac{\ell_K}{|\mathbf{u}_K| + \sqrt{g h_K}}, \qquad \ell_K = \frac{2 |K|}{|\partial K|},
 \end{equation}
 
-where the minimum is taken over the wet cells $K$, $h_{\min,K}$ is the shortest distance between
-two vertices of the cell, $\mathbf{u}_K = (hu, hv)_K / h_K$ the velocity, $h_K$ the water depth,
+where the minimum is taken over the wet cells $K$, $\ell_K$ is twice the volume of the cell divided by
+its surface, $\mathbf{u}_K$ the velocity, $h_K$ the water depth,
 $g$ the gravitational acceleration and $C$ the Courant number
-[!param](/Postprocessors/SWECFLTimeStepSize/cfl). Cells with $h \le$
+[!param](/Postprocessors/SWECFLTimeStepSize/cfl). The length $\ell_K$ is the cell size in one dimension, half the
+edge of a square and the radius of the inscribed circle of a triangle, so the same Courant number
+is stable on all of them. Cells with $h \le$
 [!param](/Postprocessors/SWECFLTimeStepSize/dry_depth) are skipped. If every cell is dry the
 postprocessor returns the largest representable number, so the time step should then be bounded
 by the time stepper.

@@ -30,7 +30,7 @@ SWECFLTimeStepSize::validParams()
   params.addParam<MooseFunctorName>("gravity", "9.81", "Gravitational acceleration");
   // Second-order strong stability preserving Runge-Kutta time integration with a limited linear
   // reconstruction is stable up to a Courant number of 1 in one dimension; 0.5 keeps a margin for
-  // multidimensional meshes, where the waves of several faces interact within a cell.
+  // the linear reconstruction and for waves that enter a cell through several faces at once.
   params.addRangeCheckedParam<Real>(
       "cfl", 0.5, "cfl>0 & cfl<=1", "Courant number of the time step");
   // a depth of one micrometer in SI units, far below any resolved flow depth
@@ -82,7 +82,20 @@ SWECFLTimeStepSize::execute()
 
   const Real wave_speed =
       SWE::velocity(state, _dry_depth).norm() + std::sqrt(_g(elem_arg, time) * state.h);
-  _dt = std::min(_dt, _cfl * _current_elem->hmin() / wave_speed);
+
+  // Length that the waves through the faces need to cross to empty the cell: twice the volume
+  // over the surface of the cell. This is the cell size in one dimension, half the edge of a
+  // square and the radius of the inscribed circle of a triangle. The end points of a
+  // one-dimensional cell count as faces of unit area.
+  Real surface = 0;
+  if (_current_elem->dim() == 1)
+    surface = 2;
+  else
+    for (const auto s : _current_elem->side_index_range())
+      surface += _current_elem->build_side_ptr(s)->volume();
+  const Real length = 2 * _current_elem->volume() / surface;
+
+  _dt = std::min(_dt, _cfl * length / wave_speed);
 }
 
 void
