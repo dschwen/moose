@@ -1,0 +1,16 @@
+[Tests]
+  issues = '#31408'
+  design = 'SWEFVFrictionSource.md SWECFLTimeStepSize.md'
+
+  [friction_decay]
+    type = CSVDiff
+    input = friction_decay.i
+    csvdiff = friction_decay_out.csv
+    requirement = 'The system shall model the decay of a uniform shallow water flow by Manning bed friction in a finite volume discretization and compute the time step size that satisfies the CFL condition for the resulting state.'
+  []
+  [jacobian]
+    type = PetscJacobianTester
+    input = jacobian.i
+    requirement = 'The system shall compute the exact Jacobian of the Manning bed friction source of the finite volume shallow water equations, including the coupling to the water depth and to both momentum components.'
+  []
+[]
