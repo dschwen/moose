@@ -48,7 +48,7 @@ Content:
     scalar_transport:
         root_dir: ${MOOSE_DIR}/modules/scalar_transport/doc/content
     shallow_water:
-        root_dir: ${MOOSE_DIR}/modules/scalar_transport/doc/content
+        root_dir: ${MOOSE_DIR}/modules/shallow_water/doc/content
     shifted_boundary_method:
         root_dir: ${MOOSE_DIR}/modules/shifted_boundary_method/doc/content
     solid_mechanics:

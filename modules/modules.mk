@@ -355,7 +355,8 @@ endif
 ifeq ($(SHALLOW_WATER),yes)
   APPLICATION_DIR    := $(MOOSE_DIR)/modules/shallow_water
   APPLICATION_NAME   := shallow_water
-  SUFFIX             := sw
+  DEPEND_MODULES     := rdg
+  SUFFIX            := sw
   include $(FRAMEWORK_DIR)/app.mk
 endif
 

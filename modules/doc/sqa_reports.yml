@@ -425,7 +425,7 @@ Requirements:
 
     shallow_water:
         directories:
-            - modules/scalar_transport
+            - modules/shallow_water
 
     shifted_boundary_method:
         directories:
