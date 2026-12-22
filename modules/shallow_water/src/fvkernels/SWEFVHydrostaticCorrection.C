@@ -90,10 +90,14 @@ SWEFVHydrostaticCorrection::computeQpResidual()
 
     // Get face info
     auto face_info = _mesh.faceInfo(_current_elem, side);
+    Real orientation = 1.0;
     if (!face_info)
-      continue;
+    {
+      face_info = _mesh.faceInfo(neighbor, neighbor->which_neighbor_am_i(_current_elem));
+      orientation = -1.0;
+    }
 
-    RealVectorValue normal = face_info->normal();
+    RealVectorValue normal = orientation * face_info->normal();
     RealVectorValue e1, e2, n_surf;
     const SphericalFrame * sframe = nullptr;
     if (isParamValid("spherical_frame"))
@@ -140,5 +144,5 @@ SWEFVHydrostaticCorrection::computeQpResidual()
     correction += psiL * ncomp * face_area / _assembly.elemVolume();
   }
 
-  return -correction; // Negative because this goes to RHS
+  return correction;
 }

@@ -90,12 +90,10 @@ SWEFVHLLCFluxKernel::computeQpResidual()
   const ADReal hRc = std::max(_h_neighbor[_qp], eps);
   const ADReal unL_c = (_hu_elem[_qp] * n_cart(0) + _hv_elem[_qp] * n_cart(1)) / hLc;
   const ADReal unR_c = (_hu_neighbor[_qp] * n_cart(0) + _hv_neighbor[_qp] * n_cart(1)) / hRc;
-  const Real un_avg = 0.5 * (MetaPhysicL::raw_value(unL_c) + MetaPhysicL::raw_value(unR_c));
 
   const auto state = determineState();
-  const bool left_is_upwind = (un_avg >= 0.0);
-  const auto face_left = makeFace(*_face_info, _limiter_type, left_is_upwind, _correct_skewness, &state);
-  const auto face_right = makeFace(*_face_info, _limiter_type, !left_is_upwind, _correct_skewness, &state);
+  const auto face_left = makeFace(*_face_info, _limiter_type, true, _correct_skewness, &state);
+  const auto face_right = makeFace(*_face_info, _limiter_type, false, _correct_skewness, &state);
 
   SWE::State<true> left{_h_functor(face_left, state),
                         _hu_functor(face_left, state),
