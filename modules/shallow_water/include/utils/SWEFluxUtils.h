@@ -118,6 +118,7 @@ hllFlux(const State<is_ad> & Lstar,
         bool freeze_speeds = true)
 {
   using T = GenericReal<is_ad>;
+  using std::sqrt;
 
   const T eps(dry_depth);
   const auto nx = normal(0);
@@ -133,8 +134,8 @@ hllFlux(const State<is_ad> & Lstar,
 
   // Wave speeds (gravity waves)
   const T g = Lstar.g; // Already averaged in reconstruction
-  const T cL = std::sqrt(g * Lstar.h);
-  const T cR = std::sqrt(g * Rstar.h);
+  const T cL = sqrt(g * Lstar.h);
+  const T cR = sqrt(g * Rstar.h);
 
   // HLL wave speed estimates (Einfeldt)
   T sL, sR;
@@ -219,6 +220,7 @@ hllcFlux(const State<is_ad> & Lstar,
          bool freeze_speeds = true)
 {
   using T = GenericReal<is_ad>;
+  using std::sqrt;
   const T eps(dry_depth);
 
   const auto nx = normal(0);
@@ -242,8 +244,8 @@ hllcFlux(const State<is_ad> & Lstar,
 
   // Wave speeds
   const T g = Lstar.g; // averaged in reconstruction
-  const T cL = std::sqrt(g * Lstar.h);
-  const T cR = std::sqrt(g * Rstar.h);
+  const T cL = sqrt(g * Lstar.h);
+  const T cR = sqrt(g * Rstar.h);
   T SL, SR;
   if constexpr (is_ad)
   {
