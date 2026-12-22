@@ -26,7 +26,9 @@ SWEFVWallBC::SWEFVWallBC(const InputParameters & params) : SWEFVFluxBCBase(param
 SWE::State<ADReal>
 SWEFVWallBC::ghostState(const SWE::State<ADReal> & interior,
                         const ADReal & /*g*/,
-                        const RealVectorValue & normal) const
+                        const RealVectorValue & normal,
+                        const Moose::FaceArg & /*face*/,
+                        const Moose::StateArg & /*time*/) const
 {
   const ADReal normal_momentum = interior.hu * normal(0) + interior.hv * normal(1);
   return {interior.h,

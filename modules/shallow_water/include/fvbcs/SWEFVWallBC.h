@@ -24,5 +24,7 @@ public:
 protected:
   SWE::State<ADReal> ghostState(const SWE::State<ADReal> & interior,
                                 const ADReal & g,
-                                const RealVectorValue & normal) const override;
+                                const RealVectorValue & normal,
+                                const Moose::FaceArg & face,
+                                const Moose::StateArg & time) const override;
 };

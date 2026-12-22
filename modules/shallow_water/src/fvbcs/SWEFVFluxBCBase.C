@@ -79,7 +79,7 @@ SWEFVFluxBCBase::assemble(const FaceInfo & fi, const Assemble what)
                                        _hu(elem_arg, time),
                                        _hv(elem_arg, time),
                                        _b(elem_arg, time)};
-  const auto ghost = ghostState(interior, g, normal);
+  const auto ghost = ghostState(interior, g, normal, singleSidedFaceArg(&fi), time);
 
   const auto [interior_star, ghost_star] =
       SWE::hydrostaticReconstruction(interior, ghost, _dry_depth);

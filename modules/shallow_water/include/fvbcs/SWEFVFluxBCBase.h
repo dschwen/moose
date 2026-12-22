@@ -36,10 +36,14 @@ protected:
    * @param interior state of the boundary cell
    * @param g gravitational acceleration at the boundary cell
    * @param normal unit normal pointing out of the domain
+   * @param face boundary face argument for evaluating functors of prescribed boundary data
+   * @param time time state at which the residual is evaluated
    */
   virtual SWE::State<ADReal> ghostState(const SWE::State<ADReal> & interior,
                                         const ADReal & g,
-                                        const RealVectorValue & normal) const = 0;
+                                        const RealVectorValue & normal,
+                                        const Moose::FaceArg & face,
+                                        const Moose::StateArg & time) const = 0;
 
   /// What to add to the global system
   enum class Assemble
