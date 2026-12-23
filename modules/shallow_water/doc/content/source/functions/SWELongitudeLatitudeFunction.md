@@ -16,11 +16,13 @@ and returns the value of [!param](/Functions/SWELongitudeLatitudeFunction/functi
 $(\lambda, \varphi, 0)$, with both angles in degrees. The radius of the point does not enter, so
 points on the flat faces of a surface mesh are projected radially.
 
-A table on a regular longitude-latitude grid can be supplied with
-[PiecewiseBilinear](PiecewiseBilinear.md) using `xaxis = 0` and `yaxis = 1`. The table must cover
-longitudes from $-180^\circ$ to $180^\circ$ and latitudes from $-90^\circ$ to $90^\circ$.
+Data on a regular longitude-latitude grid can be supplied as a table with
+[PiecewiseBilinear](PiecewiseBilinear.md) using `xaxis = 0` and `yaxis = 1`, or as an image with
+[ImageFunction](ImageFunction.md) using `origin = '-180 -90 0'` and `dimensions = '360 180 0'`.
+The data must cover longitudes from $-180^\circ$ to $180^\circ$ and latitudes from $-90^\circ$
+to $90^\circ$. The ocean tide example reads the bed elevation from a 16 bit grayscale image:
 
-!listing modules/shallow_water/examples/ocean_tide/ocean_tide.i block=Functions
+!listing modules/shallow_water/examples/ocean_tide/ocean_tide_base.i block=Functions
 
 !syntax parameters /Functions/SWELongitudeLatitudeFunction
 
