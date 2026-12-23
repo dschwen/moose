@@ -1,7 +1,7 @@
 [Tests]
-  requirement = 'The system shall be able to generate a sphere volume mesh based on refinement of a an dodecahedron'
+  requirement = 'The system shall be able to generate a triangulated sphere surface mesh by bisecting the faces of an icosahedron and snapping the new nodes to the sphere'
   design = 'meshgenerators/SphereSurfaceMeshGenerator.md'
-  issues = '#31403
+  issues = '#31403'
   [sphere]
     [0]
       type = Exodiff
@@ -9,15 +9,15 @@
       cli_args = '--mesh-only'
       exodiff = sphere0_in.e
       recover = false
-      detail = 'at no refinement'
+      detail = 'without bisection,'
     []
     [1]
       type = Exodiff
-      input = sphere0.i
+      input = sphere1.i
       cli_args = '--mesh-only'
-      exodiff = sphere0_in.e
+      exodiff = sphere1_in.e
       recover = false
-      detail = 'at one level of refinement, snapping nodes to the ideal sphere'
+      detail = 'with one bisection step, and'
     []
     [2]
       type = Exodiff
@@ -25,7 +25,7 @@
       cli_args = '--mesh-only'
       exodiff = sphere2_in.e
       recover = false
-      detail = 'at two levels of refinement, snapping nodes to the ideal sphere'
+      detail = 'with two bisection steps.'
     []
   []
 []
