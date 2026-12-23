@@ -33,6 +33,12 @@ SWEFVFrictionSource::validParams()
       1e-6,
       "dry_depth>0",
       "Water depth at or below which a cell is treated as dry and exerts no friction");
+  params.addParam<bool>(
+      "limit_to_time_step",
+      false,
+      "Limit the decay rate of the momentum to the inverse of the time step size, so that "
+      "friction at most brings the flow to rest within one step. This keeps explicit time "
+      "integration stable in very shallow water.");
   return params;
 }
 
@@ -44,7 +50,8 @@ SWEFVFrictionSource::SWEFVFrictionSource(const InputParameters & params)
     _hw(isParamValid("hw") ? &getFunctor<ADReal>("hw") : nullptr),
     _n(getFunctor<ADReal>("manning_coefficient")),
     _g(getFunctor<ADReal>("gravity")),
-    _dry_depth(getParam<Real>("dry_depth"))
+    _dry_depth(getParam<Real>("dry_depth")),
+    _limit_to_time_step(getParam<bool>("limit_to_time_step"))
 {
   if (_var.name() != getParam<MooseFunctorName>("hu") &&
       _var.name() != getParam<MooseFunctorName>("hv") &&
@@ -83,5 +90,10 @@ SWEFVFrictionSource::computeQpResidual()
   const auto n = _n(elem_arg, time);
   // the exponent 7/3 combines h^(-1/3) of the Manning friction slope n^2 |u| u / h^(4/3), times
   // the depth h, with the two factors 1/h that convert the momenta into velocities
-  return _g(elem_arg, time) * n * n * sqrt(q_sq) * _var(elem_arg, time) / pow(h, 7.0 / 3.0);
+  ADReal rate = _g(elem_arg, time) * n * n * sqrt(q_sq) / pow(h, 7.0 / 3.0);
+  // A forward Euler step multiplies the momentum by 1 - rate * dt, which reverses the flow for
+  // rate * dt > 1 and is unstable for rate * dt > 2.
+  if (_limit_to_time_step && MetaPhysicL::raw_value(rate) * _dt > 1)
+    rate = 1 / _dt;
+  return rate * _var(elem_arg, time);
 }

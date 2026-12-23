@@ -36,4 +36,6 @@ protected:
   const Moose::Functor<ADReal> & _g;
   /// Water depth at or below which a cell is dry and exerts no friction
   const Real _dry_depth;
+  /// Whether the decay rate of the momentum is limited to the inverse of the time step size
+  const bool _limit_to_time_step;
 };

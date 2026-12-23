@@ -22,7 +22,11 @@ momentum has the third component [!param](/FVKernels/SWEFVFrictionSource/hw). Ce
 [!param](/FVKernels/SWEFVFrictionSource/gravity) are functors and may vary in space and time.
 
 The source is stiff in shallow water because of the factor $h^{-7/3}$, which favors an implicit
-time integration of this term.
+time integration of this term. With explicit time integration, a forward Euler step multiplies
+the momentum by $1 - r \Delta t$ with the decay rate $r = g n^2 |\mathbf{q}| / h^{7/3}$, which is
+unstable for $r \Delta t > 2$. Setting
+[!param](/FVKernels/SWEFVFrictionSource/limit_to_time_step) replaces $r$ by
+$\min(r, 1 / \Delta t)$, so that friction at most brings the flow to rest within one step.
 
 !syntax parameters /FVKernels/SWEFVFrictionSource
 

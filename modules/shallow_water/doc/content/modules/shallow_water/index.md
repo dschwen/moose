@@ -23,6 +23,8 @@ well-balanced (a lake at rest over a non-flat bed is preserved) and handles wet-
 - [SWEFVCoriolisSource.md]: Coriolis force in a rotating frame, for planar meshes and spheres.
 - [SWEFVTidalForce.md]: Tide-generating force of the Sun and the Moon on a sphere.
 - [SWECFLTimeStepSize.md]: CFL-limited time step size for explicit time integration.
+- [SWELongitudeLatitudeFunction.md]: Evaluates geographic data, such as bathymetry tabulated in
+  longitude and latitude, on a sphere.
 
 Each variable additionally needs an [FVTimeKernel.md].
 
