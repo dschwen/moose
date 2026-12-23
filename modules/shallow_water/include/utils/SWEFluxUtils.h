@@ -14,6 +14,7 @@
 #include "MooseEnum.h"
 
 #include "libmesh/vector_value.h"
+#include "libmesh/utility.h"
 
 #include <array>
 #include <cmath>
@@ -83,16 +84,23 @@ FaceFrame faceFrame(const FaceInfo & fi, bool embedded_surface);
 libMesh::VectorValue<Real> surfaceNormal(const libMesh::Elem & elem);
 
 /**
- * Velocity of a state. Cells shallower than dry_depth are treated as being at rest, which avoids
- * dividing the momentum by a vanishing depth.
+ * Velocity of a state, desingularized following Kurganov and Petrova, Commun. Math. Sci. 5
+ * (2007): u = sqrt(2) h q / sqrt(h^4 + max(h^4, dry_depth^4)). This is q / h for depths of at
+ * least dry_depth and decreases continuously to zero with the depth below it, which avoids
+ * dividing the momentum by a vanishing depth. The velocity is a continuous function of the state,
+ * as Newton's method requires of a residual.
  */
 template <typename T>
 libMesh::VectorValue<T>
 velocity(const State<T> & s, const Real dry_depth)
 {
-  if (MetaPhysicL::raw_value(s.h) <= dry_depth)
+  using std::max;
+  using std::sqrt;
+
+  if (MetaPhysicL::raw_value(s.h) <= 0)
     return libMesh::VectorValue<T>(T(0), T(0), T(0));
-  return s.q / s.h;
+  const T h4 = libMesh::Utility::pow<4>(s.h);
+  return s.q * (std::sqrt(2.0) * s.h / sqrt(h4 + max(h4, T(libMesh::Utility::pow<4>(dry_depth)))));
 }
 
 /**
@@ -150,10 +158,14 @@ hydrostaticReconstruction(const State<T> & left, const State<T> & right, const R
  * @return the fluxes of mass, normal momentum and tangential momentum. The momentum fluxes act
  * along the normal and the tangent of the side they are applied to.
  *
- * The wave speed estimates are those of Toro, "Shock-Capturing Methods for Free-Surface Shallow
- * Flows" (2001), ch. 10, including the dry-bed limits. The HLLC flux differs from HLL only in the
- * tangential momentum, which is advected with the mass flux and upwinded with the speed of the
- * contact wave.
+ * The wave speed estimates are the smallest and largest characteristic speeds of the two states
+ * (Davis, SIAM J. Sci. Stat. Comput. 9 (1988)). With them the flux is a continuous function of
+ * the states down to a dry bed. It is the flux of the central-upwind scheme of Kurganov and
+ * Petrova, Commun. Math. Sci. 5 (2007), which keeps the depth non-negative in explicit time
+ * integration under a CFL condition. The HLLC flux differs
+ * from HLL only in the tangential momentum, which is advected with the mass flux and upwinded
+ * with the speed of the contact wave (Toro, "Shock-Capturing Methods for Free-Surface Shallow
+ * Flows" (2001), ch. 10).
  */
 template <typename T>
 std::array<T, 3>
@@ -170,8 +182,9 @@ numericalFlux(const State<T> & left,
   using std::min;
   using std::sqrt;
 
-  const bool wet_l = MetaPhysicL::raw_value(left.h) > dry_depth;
-  const bool wet_r = MetaPhysicL::raw_value(right.h) > dry_depth;
+  // The flux vanishes continuously as both depths go to zero
+  const bool wet_l = MetaPhysicL::raw_value(left.h) > 0;
+  const bool wet_r = MetaPhysicL::raw_value(right.h) > 0;
   if (!wet_l && !wet_r)
     return {{T(0), T(0), T(0)}};
 
@@ -182,27 +195,13 @@ numericalFlux(const State<T> & left,
   const T utl = vel_l * t;
   const T unr = vel_r * n_right;
   const T utr = vel_r * t;
+  // the derivative of the square root is singular at zero depth
   const T cl = wet_l ? T(sqrt(g * left.h)) : T(0);
   const T cr = wet_r ? T(sqrt(g * right.h)) : T(0);
 
-  // fastest left and right going waves; a dry side is bounded by the front of the rarefaction
-  // that spreads from the wet side
-  T sl, sr;
-  if (!wet_r)
-  {
-    sl = unl - cl;
-    sr = unl + 2 * cl;
-  }
-  else if (!wet_l)
-  {
-    sl = unr - 2 * cr;
-    sr = unr + cr;
-  }
-  else
-  {
-    sl = min(T(unl - cl), T(unr - cr));
-    sr = max(T(unl + cl), T(unr + cr));
-  }
+  // fastest left and right going waves
+  const T sl = min(T(unl - cl), T(unr - cr));
+  const T sr = max(T(unl + cl), T(unr + cr));
 
   // conserved variables and physical fluxes in the face frame (mass, normal and tangential momentum)
   const std::array<T, 3> u_l = {{left.h, left.h * unl, left.h * utl}};

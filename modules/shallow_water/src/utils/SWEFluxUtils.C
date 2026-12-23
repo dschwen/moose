@@ -44,7 +44,8 @@ fluxParams()
       "dry_depth",
       1e-6,
       "dry_depth>0",
-      "Water depth at or below which a cell is treated as dry and at rest");
+      "Water depth below which the velocity is reduced continuously to zero instead of being the "
+      "ratio of momentum and depth");
   return params;
 }
 

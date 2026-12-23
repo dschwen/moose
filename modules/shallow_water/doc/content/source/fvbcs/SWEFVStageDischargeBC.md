@@ -35,8 +35,8 @@ $u_t$ the tangential velocity, and $b_g = b_i$, the ghost state is
 
 Prescribing one quantity is appropriate for subcritical flow, where one characteristic enters the
 domain. Prescribe both at a supercritical inflow, and use [SWEFVOutflowBC.md] at a supercritical
-outflow. A boundary cell shallower than
-[!param](/FVBCs/SWEFVStageDischargeBC/dry_depth) is treated as being at rest.
+outflow. The velocity of a boundary cell shallower than
+[!param](/FVBCs/SWEFVStageDischargeBC/dry_depth) is desingularized as in [SWEFVFluxKernel.md].
 
 Like [SWEFVFluxKernel.md], the object is declared once, on the water depth variable, and
 assembles the mass and both momentum equations.

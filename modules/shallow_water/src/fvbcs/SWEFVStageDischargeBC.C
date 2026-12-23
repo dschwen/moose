@@ -70,7 +70,7 @@ SWEFVStageDischargeBC::ghostState(const SWE::State<ADReal> & interior,
     // Gravity wave celerity. A dry state has none, and the derivative of the square root is
     // unbounded at zero depth.
     const auto celerity = [&](const ADReal & h)
-    { return MetaPhysicL::raw_value(h) > _dry_depth ? ADReal(sqrt(g * h)) : ADReal(0); };
+    { return MetaPhysicL::raw_value(h) > 0 ? ADReal(sqrt(g * h)) : ADReal(0); };
 
     // un + 2 c is invariant along the characteristic that travels from the boundary cell to the
     // boundary

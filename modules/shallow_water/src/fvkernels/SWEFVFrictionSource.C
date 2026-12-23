@@ -8,6 +8,7 @@
 //* https://www.gnu.org/licenses/lgpl-2.1.html
 
 #include "SWEFVFrictionSource.h"
+#include "SWEFluxUtils.h"
 
 registerMooseObject("ShallowWaterApp", SWEFVFrictionSource);
 
@@ -32,7 +33,8 @@ SWEFVFrictionSource::validParams()
       "dry_depth",
       1e-6,
       "dry_depth>0",
-      "Water depth at or below which a cell is treated as dry and exerts no friction");
+      "Water depth below which the velocity is reduced continuously to zero instead of being the "
+      "ratio of momentum and depth");
   params.addParam<bool>(
       "limit_to_time_step",
       false,
@@ -50,11 +52,12 @@ SWEFVFrictionSource::SWEFVFrictionSource(const InputParameters & params)
     _hw(isParamValid("hw") ? &getFunctor<ADReal>("hw") : nullptr),
     _n(getFunctor<ADReal>("manning_coefficient")),
     _g(getFunctor<ADReal>("gravity")),
+    _hu_name(getParam<MooseFunctorName>("hu")),
+    _hv_name(getParam<MooseFunctorName>("hv")),
     _dry_depth(getParam<Real>("dry_depth")),
     _limit_to_time_step(getParam<bool>("limit_to_time_step"))
 {
-  if (_var.name() != getParam<MooseFunctorName>("hu") &&
-      _var.name() != getParam<MooseFunctorName>("hv") &&
+  if (_var.name() != _hu_name && _var.name() != _hv_name &&
       !(_hw && _var.name() == getParam<MooseFunctorName>("hw")))
     paramError("variable",
                "The kernel must act on one of the momentum variables 'hu', 'hv' or 'hw'.");
@@ -69,31 +72,31 @@ SWEFVFrictionSource::computeQpResidual()
   const auto elem_arg = makeElemArg(_current_elem);
   const auto time = determineState();
 
-  const auto h = _h(elem_arg, time);
-  if (MetaPhysicL::raw_value(h) <= _dry_depth)
+  SWE::State<ADReal> state;
+  state.h = _h(elem_arg, time);
+  if (MetaPhysicL::raw_value(state.h) <= 0)
+    return 0;
+  state.q = {_hu(elem_arg, time), _hv(elem_arg, time), _hw ? (*_hw)(elem_arg, time) : ADReal(0)};
+
+  // |u| u_i is continuously differentiable with a vanishing gradient at u = 0, but the derivative
+  // of the square root is singular there. Returning a zero without derivatives at rest is
+  // therefore the exact residual and Jacobian, and no regularization of |u| is needed.
+  const auto u = SWE::velocity(state, _dry_depth);
+  const ADReal u_sq = u * u;
+  if (MetaPhysicL::raw_value(u_sq) == 0)
     return 0;
 
-  const auto hu = _hu(elem_arg, time);
-  const auto hv = _hv(elem_arg, time);
-  ADReal q_sq = hu * hu + hv * hv;
-  if (_hw)
-  {
-    const auto hw = (*_hw)(elem_arg, time);
-    q_sq += hw * hw;
-  }
-  // |q| q_i is continuously differentiable with a vanishing gradient at q = 0, but the derivative
-  // of the square root is singular there. Returning a zero without derivatives at rest is
-  // therefore the exact residual and Jacobian, and no regularization of |q| is needed.
-  if (MetaPhysicL::raw_value(q_sq) == 0)
-    return 0;
+  // momentum component of the kernel's variable
+  const auto i = _var.name() == _hu_name ? 0 : (_var.name() == _hv_name ? 1 : 2);
 
   const auto n = _n(elem_arg, time);
-  // the exponent 7/3 combines h^(-1/3) of the Manning friction slope n^2 |u| u / h^(4/3), times
-  // the depth h, with the two factors 1/h that convert the momenta into velocities
-  ADReal rate = _g(elem_arg, time) * n * n * sqrt(q_sq) / pow(h, 7.0 / 3.0);
+  // Decay rate of the momentum. The Manning friction slope n^2 |u| u / h^(4/3) times g h is the
+  // source g n^2 |u| u / h^(1/3) = rate * h u. With the desingularized velocity the source
+  // vanishes continuously with the depth.
+  ADReal rate = _g(elem_arg, time) * n * n * sqrt(u_sq) / pow(state.h, 4.0 / 3.0);
   // A forward Euler step multiplies the momentum by 1 - rate * dt, which reverses the flow for
   // rate * dt > 1 and is unstable for rate * dt > 2.
   if (_limit_to_time_step && MetaPhysicL::raw_value(rate) * _dt > 1)
     rate = 1 / _dt;
-  return rate * _var(elem_arg, time);
+  return rate * state.h * u(i);
 }

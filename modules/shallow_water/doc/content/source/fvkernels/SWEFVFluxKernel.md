@@ -102,17 +102,17 @@ explicit time integration is unaffected.
 
 The `flux` parameter selects the HLL or the HLLC (default) approximate Riemann solver. With the
 normal velocity $u_n = \vec{u} \cdot \vec{n}$ and the celerity $c = \sqrt{g h^*}$ of the
-reconstructed states, the wave speed estimates are those of Toro, "Shock-Capturing Methods for
-Free-Surface Shallow Flows" (2001), ch. 10:
+reconstructed states, the wave speed estimates are the smallest and largest characteristic speeds
+of the two states (Davis, SIAM J. Sci. Stat. Comput. 9 (1988)):
 
 !equation id=wave_speeds
 S_L = \min(u_{n,L} - c_L,\; u_{n,R} - c_R), \qquad
 S_R = \max(u_{n,L} + c_L,\; u_{n,R} + c_R).
 
-If one side is dry, the speeds are those of the rarefaction that spreads from the wet side:
-$S_L = u_{n,L} - c_L$, $S_R = u_{n,L} + 2 c_L$ for a dry right state and
-$S_L = u_{n,R} - 2 c_R$, $S_R = u_{n,R} + c_R$ for a dry left state. If both sides are dry the flux
-is zero.
+A dry state has $u_n = c = 0$. With these speeds the flux is a continuous function of the two
+states down to a dry bed. It is the flux of the central-upwind scheme of Kurganov and Petrova,
+Commun. Math. Sci. 5 (2007), which keeps the depth non-negative in explicit time integration
+under a CFL condition.
 
 In the face frame, with $\mathbf{U} = (h, h u_n, h u_t)$ and the physical flux
 $\mathbf{F}(\mathbf{U}) = (h u_n,\; h u_n^2 + \tfrac{1}{2} g h^2,\; h u_n u_t)$, the HLL flux is
@@ -140,9 +140,19 @@ The momentum flux is rotated back into Cartesian components before assembly.
 
 ## Dry cells
 
-A state with $h \le$ `dry_depth` is treated as dry and at rest: its velocity is zero in the
-hydrostatic reconstruction, the wave speed estimates and the velocity bounds. This avoids dividing
-the momentum by a vanishing depth.
+The velocity of a state is desingularized following Kurganov and Petrova (2007),
+
+!equation id=desingularization
+\vec{u} = \frac{\sqrt{2}\, h\, \vec{q}}{\sqrt{h^4 + \max(h^4, \epsilon^4)}},
+
+with $\epsilon$ given by `dry_depth`. This is $\vec{q} / h$ for $h \ge \epsilon$ and decreases
+continuously to zero with the depth below it, which avoids dividing the momentum by a vanishing
+depth. The hydrostatic reconstruction, the wave speed estimates and the velocity bounds use this
+velocity.
+
+No part of the scheme switches discontinuously between a wet and a dry treatment, so the residual
+is a continuous function of the solution. Newton's method requires this of an implicit time
+integration: it cannot converge to a state at which the residual jumps.
 
 ## Surface meshes
 

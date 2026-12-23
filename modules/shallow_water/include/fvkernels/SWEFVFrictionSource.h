@@ -34,7 +34,10 @@ protected:
   const Moose::Functor<ADReal> & _n;
   /// Gravitational acceleration
   const Moose::Functor<ADReal> & _g;
-  /// Water depth at or below which a cell is dry and exerts no friction
+  /// Names of the x- and y-momentum variables, which identify the component the kernel acts on
+  const MooseFunctorName _hu_name;
+  const MooseFunctorName _hv_name;
+  /// Water depth below which the velocity is desingularized
   const Real _dry_depth;
   /// Whether the decay rate of the momentum is limited to the inverse of the time step size
   const bool _limit_to_time_step;

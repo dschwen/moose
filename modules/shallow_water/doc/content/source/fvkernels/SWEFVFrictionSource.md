@@ -16,8 +16,9 @@ written in the conserved variables.
 
 The component is selected by the [!param](/FVKernels/SWEFVFrictionSource/variable), so the two
 momentum equations each need their own kernel. On a surface mesh embedded in three dimensions the
-momentum has the third component [!param](/FVKernels/SWEFVFrictionSource/hw). Cells with $h \le$
-[!param](/FVKernels/SWEFVFrictionSource/dry_depth) contribute no friction.
+momentum has the third component [!param](/FVKernels/SWEFVFrictionSource/hw). The velocity is
+desingularized below the depth [!param](/FVKernels/SWEFVFrictionSource/dry_depth) as in
+[SWEFVFluxKernel.md], so the friction vanishes continuously with the depth.
 [!param](/FVKernels/SWEFVFrictionSource/manning_coefficient) and
 [!param](/FVKernels/SWEFVFrictionSource/gravity) are functors and may vary in space and time.
 
