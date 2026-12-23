@@ -8,8 +8,14 @@
 #
 # The bed elevation is the ETOPO1 global relief model (NOAA National Geophysical Data Center,
 # 2009, doi:10.7289/V5C8276M), averaged over cells of one degree and stored by
-# make_bathymetry_image.py as a 16 bit grayscale image. Land cells are dry. Self-attraction and
-# loading of the tide and the body tide of the solid Earth are neglected.
+# make_bathymetry_image.py as a 16 bit grayscale image.
+#
+# The equations are solved on the block 'ocean' of all cells with a negative elevation, bounded by
+# a wall along the coast, and the ocean is at least min_depth deep. The shoreline is therefore
+# fixed and no cell falls dry, as is common for global tide models, whose cells are far too large
+# to resolve tidal flats. The cells of the block 'land' carry no equations and only hold the
+# elevation for visualization. Self-attraction and loading of the tide and the body tide of the
+# solid Earth are neglected.
 
 # mean radius of the Earth
 radius = 6.371e6
@@ -22,8 +28,9 @@ refinement = 6
 bathymetry_image = etopo1_one_degree.png
 # Manning roughness coefficient in s/m^(1/3), a common value for the sea bed
 manning = 0.025
-# water depth in meters above which a cell is shown as ocean in the output of eta
-wet_depth = 0.1
+# Smallest depth of the ocean at rest in meters. It keeps the gravity wave speed and the friction
+# bounded in the cells along the coast.
+min_depth = 10
 
 [GlobalParams]
   h = h
@@ -33,9 +40,8 @@ wet_depth = 0.1
   bathymetry = b
   rotation_vector = '0 0 ${omega}'
   manning_coefficient = ${manning}
-  # The friction grows as h^(-7/3) in the thin layers of water at the coasts. Without the limit
-  # explicit time integration is unstable there, and Newton's method converges slowly.
-  limit_to_time_step = true
+  # All objects act on the ocean unless they name another block
+  block = ocean
   start_datetime = '2025-09-08 00:00'
 []
 
@@ -44,6 +50,29 @@ wet_depth = 0.1
     type = SphereSurfaceMeshGenerator
     radius = ${radius}
     depth = ${refinement}
+  []
+  # Subdomain 0 where the elevation is negative and 1 elsewhere. The pixel value of sea level is
+  # the offset that make_bathymetry_image.py adds to the elevation.
+  [ocean_land]
+    type = SWELongitudeLatitudeImageSubdomainGenerator
+    input = sphere
+    file = ${bathymetry_image}
+    threshold = 11000
+    lower_value = 0
+    upper_value = 1
+  []
+  [names]
+    type = RenameBlockGenerator
+    input = ocean_land
+    old_block = '0 1'
+    new_block = 'ocean land'
+  []
+  [coast]
+    type = SideSetsBetweenSubdomainsGenerator
+    input = names
+    primary_block = ocean
+    paired_block = land
+    new_boundary = coast
   []
 []
 
@@ -57,14 +86,21 @@ wet_depth = 0.1
     # offset that make_bathymetry_image.py adds to store the elevation as a positive number
     shift = -11000
   []
-  [bed]
+  [elevation]
     type = SWELongitudeLatitudeFunction
     function = etopo
+  []
+  # bed of the ocean
+  [bed]
+    type = ParsedFunction
+    expression = 'min(elevation, -${min_depth})'
+    symbol_names = 'elevation'
+    symbol_values = 'elevation'
   []
   # ocean at rest with its surface at sea level
   [depth]
     type = ParsedFunction
-    expression = 'max(-bed, 0)'
+    expression = '-bed'
     symbol_names = 'bed'
     symbol_values = 'bed'
   []
@@ -86,13 +122,18 @@ wet_depth = 0.1
 []
 
 [AuxVariables]
-  # bed elevation above sea level
+  # elevation of the ocean bed above sea level
   [b]
     type = MooseVariableFVReal
   []
-  # elevation of the free surface above sea level, zero on land
+  # elevation of the free surface above sea level
   [eta]
     type = MooseVariableFVReal
+  []
+  # elevation of the land above sea level, for visualization
+  [land_elevation]
+    type = MooseVariableFVReal
+    block = land
   []
 []
 
@@ -113,8 +154,15 @@ wet_depth = 0.1
   [eta]
     type = ParsedAux
     variable = eta
-    expression = 'if(h > ${wet_depth}, h + b, 0)'
+    expression = 'h + b'
     coupled_variables = 'h b'
+  []
+  [land_elevation]
+    type = FunctionAux
+    variable = land_elevation
+    function = elevation
+    block = land
+    execute_on = INITIAL
   []
 []
 
@@ -174,6 +222,14 @@ wet_depth = 0.1
   [friction_hw]
     type = SWEFVFrictionSource
     variable = hw
+  []
+[]
+
+[FVBCs]
+  [coast]
+    type = SWEFVWallBC
+    variable = h
+    boundary = coast
   []
 []
 
