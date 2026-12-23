@@ -14,8 +14,7 @@
 # a wall along the coast, and the ocean is at least min_depth deep. The shoreline is therefore
 # fixed and no cell falls dry, as is common for global tide models, whose cells are far too large
 # to resolve tidal flats. The cells of the block 'land' carry no equations and only hold the
-# elevation for visualization. Self-attraction and loading of the tide and the body tide of the
-# solid Earth are neglected.
+# elevation for visualization. Self-attraction and loading of the ocean tide are neglected.
 
 # mean radius of the Earth
 radius = 6.371e6
@@ -43,6 +42,9 @@ min_depth = 10
   # All objects act on the ocean unless they name another block
   block = ocean
   start_datetime = '2025-09-08 00:00'
+  # 1 + k2 - h2 with the degree 2 Love numbers k2 = 0.30 and h2 = 0.61 of the solid Earth, whose
+  # tide reduces the force that drives the ocean tide relative to the sea bed
+  body_tide_factor = 0.69
 []
 
 [Mesh]

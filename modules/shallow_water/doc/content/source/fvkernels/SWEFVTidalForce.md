@@ -30,13 +30,21 @@ amount of $10^{-7}$ and is neglected. The tangential component drives the tides,
 adds the momentum source
 
 \begin{equation}
-\mathbf{S} = h \left(\mathbf{a} - (\mathbf{a} \cdot \mathbf{n}) \mathbf{n}\right), \qquad
+\mathbf{S} = \gamma\, h \left(\mathbf{a} - (\mathbf{a} \cdot \mathbf{n}) \mathbf{n}\right), \qquad
 \mathbf{a} = \mathbf{a}_\mathrm{Sun} + \mathbf{a}_\mathrm{Moon},
 \end{equation}
 
 with the cell normal $\mathbf{n}$, for the momentum component that its
 [!param](/FVKernels/SWEFVTidalForce/variable) holds. Each momentum equation needs its own kernel.
-Self-attraction of the tide and the deformation of the solid Earth are not included.
+
+The factor $\gamma$, [!param](/FVKernels/SWEFVTidalForce/body_tide_factor), accounts for the tide
+of the solid Earth. The tide-generating potential deforms the Earth, which raises the sea bed by
+the Love number $h_2$ times the equilibrium tide and adds the potential of the displaced mass,
+$k_2$ times the tide-generating potential. The ocean tide relative to the sea bed is therefore
+driven by $\gamma = 1 + k_2 - h_2 \approx 0.69$ times the force on a rigid Earth, with
+$k_2 \approx 0.30$ and $h_2 \approx 0.61$ for the semidiurnal and diurnal tides. The default
+$\gamma = 1$ is a rigid Earth. Self-attraction of the ocean tide and the loading of the sea bed by
+it are not included.
 
 ## Positions of Sun and Moon
 

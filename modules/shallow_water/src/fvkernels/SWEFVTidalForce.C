@@ -47,6 +47,12 @@ SWEFVTidalForce::validParams()
   params.addParam<Real>("sun_distance", 1.495978707e11, "Mean distance of the Sun from the Earth [m]");
   // semi-major axis of the lunar orbit
   params.addParam<Real>("moon_distance", 3.844e8, "Mean distance of the Moon from the Earth [m]");
+  params.addRangeCheckedParam<Real>(
+      "body_tide_factor",
+      1,
+      "body_tide_factor>0",
+      "Factor on the tide-generating force that accounts for the tide of the solid Earth, "
+      "1 + k2 - h2 with the Love numbers k2 and h2, about 0.69. The default is a rigid Earth.");
   params.addParam<MooseEnum>(
       "sun_distance_model",
       MooseEnum("mean seasonal", "mean"),
@@ -59,6 +65,7 @@ SWEFVTidalForce::SWEFVTidalForce(const InputParameters & params)
   : FVElementalKernel(params),
     _h(getFunctor<ADReal>("h")),
     _seconds_per_time_unit(Real(MooseUnits(getParam<std::string>("time_unit")) / MooseUnits("s"))),
+    _body_tide_factor(getParam<Real>("body_tide_factor")),
     _mu_sun(getParam<Real>("mu_sun")),
     _mu_moon(getParam<Real>("mu_moon")),
     _sun_distance(getParam<Real>("sun_distance")),
@@ -131,6 +138,6 @@ SWEFVTidalForce::computeQpResidual()
   // has the length unit of the mesh and only the time unit needs converting.
   const auto normal = SWE::surfaceNormal(*_current_elem);
   const RealVectorValue tangential = acceleration - (acceleration * normal) * normal;
-  return -_h(makeElemArg(_current_elem), determineState()) * tangential(_component) *
-         Utility::pow<2>(_seconds_per_time_unit);
+  return -_body_tide_factor * _h(makeElemArg(_current_elem), determineState()) *
+         tangential(_component) * Utility::pow<2>(_seconds_per_time_unit);
 }

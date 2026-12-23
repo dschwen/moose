@@ -41,6 +41,9 @@ protected:
   /// Length of the unit of the simulation time in seconds
   const Real _seconds_per_time_unit;
 
+  /// Factor on the force that accounts for the tide of the solid Earth
+  const Real _body_tide_factor;
+
   /// Gravitational parameters G M of Sun and Moon
   const Real _mu_sun;
   const Real _mu_moon;
