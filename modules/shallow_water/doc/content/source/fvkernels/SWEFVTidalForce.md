@@ -3,7 +3,7 @@
 !syntax description /FVKernels/SWEFVTidalForce
 
 The kernel drives ocean tides in the finite volume shallow water equations on a sphere. The mesh
-must be the surface of the Earth in meters, centered at the origin, with the Cartesian momentum
+must be the surface of the Earth, centered at the origin, with the Cartesian momentum
 $\mathbf{q} = (hu, hv, hw)$ (see [SWEFVFluxKernel.md]).
 
 ## Tide-generating acceleration
@@ -40,17 +40,21 @@ Self-attraction of the tide and the deformation of the solid Earth are not inclu
 
 ## Positions of Sun and Moon
 
-The directions $\hat{\mathbf{R}}$ follow from the absolute time, which is the simulation time in
-seconds added to [!param](/FVKernels/SWEFVTidalForce/start_datetime) (with
+The directions $\hat{\mathbf{R}}$ follow from the absolute time, which is the simulation time
+added to [!param](/FVKernels/SWEFVTidalForce/start_datetime) (with
 [!param](/FVKernels/SWEFVTidalForce/utc_offset) for a local time) or to
-[!param](/FVKernels/SWEFVTidalForce/start_epoch). The Sun uses the low-precision formulas of The
+[!param](/FVKernels/SWEFVTidalForce/start_epoch). The simulation time is in seconds unless
+[!param](/FVKernels/SWEFVTidalForce/time_unit) names another unit such as `h` or `day`; the
+acceleration is converted to that unit, so gravity and the rotation rate must be given in it as
+well. The length unit is that of the mesh: the acceleration is linear in the position, and the
+gravitational parameters and distances of Sun and Moon stay in SI units. The Sun uses the low-precision formulas of The
 Astronomical Almanac and the Moon the leading periodic terms of Meeus, Astronomical Algorithms,
 ch. 47; both directions are accurate to about 0.1 degrees. They are rotated into the Earth-fixed
 frame with the Greenwich mean sidereal time.
 
-The Earth-fixed frame has $z$ along the rotation axis toward the north pole. The Greenwich
-meridian crosses the equator on the $+y$ axis and the meridian of 90 degrees west on the $+x$
-axis. The rotation of the Earth enters the tidal force through this frame; the Coriolis force is
+The Earth-fixed frame is the usual Earth-centered, Earth-fixed one: $z$ lies along the rotation
+axis toward the north pole, the Greenwich meridian crosses the equator on the $+x$ axis and the
+meridian of 90 degrees east on the $+y$ axis. The rotation of the Earth enters the tidal force through this frame; the Coriolis force is
 added separately with [SWEFVCoriolisSource.md].
 
 The Moon is kept at its mean distance. The Sun is kept at its mean distance or, with

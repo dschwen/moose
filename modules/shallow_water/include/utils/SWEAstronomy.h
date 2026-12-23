@@ -24,8 +24,8 @@ namespace SWE
  * forcing. The difference between universal and dynamical time, about one minute, is neglected.
  *
  * The Earth-fixed frame has its origin at the center of the Earth and z along the rotation axis
- * toward the north pole. The Greenwich meridian crosses the equator on the +y axis and the
- * meridian of 90 degrees west on the +x axis.
+ * toward the north pole. The Greenwich meridian crosses the equator on the +x axis and the
+ * meridian of 90 degrees east on the +y axis (the Earth-centered, Earth-fixed convention).
  */
 namespace astro
 {

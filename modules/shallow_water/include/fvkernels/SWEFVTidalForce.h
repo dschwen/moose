@@ -17,7 +17,7 @@
  * kernel acts on the momentum component given by its variable and applies the part of the force
  * tangent to the surface; the normal part only changes the gravitational acceleration by a
  * relative amount of about 1e-7. The positions of the Sun and the Moon follow from the absolute
- * time of the simulation.
+ * time, which is the simulation time added to a start date.
  */
 class SWEFVTidalForce : public FVElementalKernel
 {
@@ -38,6 +38,8 @@ protected:
 
   /// Time in seconds since 1970-01-01 00:00:00 UTC at the simulation time zero
   Real _start_epoch;
+  /// Length of the unit of the simulation time in seconds
+  const Real _seconds_per_time_unit;
 
   /// Gravitational parameters G M of Sun and Moon
   const Real _mu_sun;

@@ -67,15 +67,15 @@ TEST(SWEAstronomyTest, earthFixedDirection)
   // At the March equinox of 2025 (March 20, 09:01 UTC) the Sun is above the equator. At 12:00 UTC
   // it is above the Greenwich meridian up to the equation of time, which is -7.5 minutes on that
   // date: the Sun has not reached the meridian yet and stands 1.9 degrees east of it, close to
-  // the +y axis and slightly toward -x. The angle below is the east longitude.
+  // the +x axis and slightly toward +y. The angle below is the east longitude.
   const auto d = sunDirection(julianDate(toUnixEpoch("2025-03-20 12:00", 0)));
   EXPECT_NEAR(d.norm(), 1.0, 1e-14);
   EXPECT_NEAR(d(2), 0.0, 2e-3);
-  EXPECT_NEAR(std::atan2(-d(0), d(1)) / degrees, 1.9, 0.1);
+  EXPECT_NEAR(std::atan2(d(1), d(0)) / degrees, 1.9, 0.1);
 
-  // six hours later the Earth has turned by 90 degrees and the Sun is above 90 degrees west (+x)
+  // six hours later the Earth has turned by 90 degrees and the Sun is above 90 degrees west (-y)
   const auto d6 = sunDirection(julianDate(toUnixEpoch("2025-03-20 18:00", 0)));
-  EXPECT_NEAR(d6(0), 1.0, 2e-3);
+  EXPECT_NEAR(d6(1), -1.0, 2e-3);
 }
 
 TEST(SWEAstronomyTest, tidalAcceleration)

@@ -6,15 +6,22 @@
 radius = 6.371e6
 # uniform depth of the ocean at rest, about the mean depth of the oceans
 depth = 4000
-# sidereal rotation rate of the Earth in rad/s
-omega = 7.292115e-5
+
+# The simulation time is in the unit time_unit, which is seconds_per_time_unit seconds long. The
+# standard gravity and the sidereal rotation rate of the Earth are converted to it.
+time_unit = s
+seconds_per_time_unit = 1
+g = ${fparse 9.81 * seconds_per_time_unit^2}
+omega = ${fparse 7.292115e-5 * seconds_per_time_unit}
 
 [GlobalParams]
   h = h
   hu = hu
   hv = hv
   hw = hw
+  gravity = ${g}
   rotation_vector = '0 0 ${omega}'
+  time_unit = ${time_unit}
   start_datetime = '2025-09-08 17:00'
   # Mountain Daylight Time
   utc_offset = -6
@@ -130,7 +137,7 @@ omega = 7.292115e-5
     order = 2
   []
   # half a day, about one period of the semidiurnal tide
-  end_time = 43200
+  end_time = ${fparse 43200 / seconds_per_time_unit}
   [TimeStepper]
     type = PostprocessorDT
     postprocessor = dt

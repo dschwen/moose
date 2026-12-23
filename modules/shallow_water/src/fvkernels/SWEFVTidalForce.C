@@ -10,6 +10,7 @@
 #include "SWEFVTidalForce.h"
 #include "SWEAstronomy.h"
 #include "SWEFluxUtils.h"
+#include "Units.h"
 
 registerMooseObject("ShallowWaterApp", SWEFVTidalForce);
 
@@ -31,6 +32,11 @@ SWEFVTidalForce::validParams()
       "Date and time at the simulation time zero as 'YYYY-MM-DD HH:MM' or 'YYYY-MM-DD HH:MM:SS'");
   params.addParam<Real>(
       "utc_offset", 0, "Offset of the time zone of 'start_datetime' from UTC in hours");
+  params.addParam<std::string>(
+      "time_unit",
+      "s",
+      "Unit of the simulation time, for example 's', 'min', 'h' or 'day'. The simulation time in "
+      "this unit is added to the start date, and the acceleration is converted to this unit.");
   // IAU 2015 nominal solar mass parameter
   params.addParam<Real>(
       "mu_sun", 1.3271244e20, "Gravitational parameter G M of the Sun [m^3/s^2]");
@@ -38,9 +44,9 @@ SWEFVTidalForce::validParams()
   params.addParam<Real>(
       "mu_moon", 4.9028e12, "Gravitational parameter G M of the Moon [m^3/s^2]");
   // astronomical unit (IAU 2012)
-  params.addParam<Real>("sun_distance", 1.495978707e11, "Mean distance of the Sun [m]");
+  params.addParam<Real>("sun_distance", 1.495978707e11, "Mean distance of the Sun from the Earth [m]");
   // semi-major axis of the lunar orbit
-  params.addParam<Real>("moon_distance", 3.844e8, "Mean distance of the Moon [m]");
+  params.addParam<Real>("moon_distance", 3.844e8, "Mean distance of the Moon from the Earth [m]");
   params.addParam<MooseEnum>(
       "sun_distance_model",
       MooseEnum("mean seasonal", "mean"),
@@ -52,6 +58,7 @@ SWEFVTidalForce::validParams()
 SWEFVTidalForce::SWEFVTidalForce(const InputParameters & params)
   : FVElementalKernel(params),
     _h(getFunctor<ADReal>("h")),
+    _seconds_per_time_unit(Real(MooseUnits(getParam<std::string>("time_unit")) / MooseUnits("s"))),
     _mu_sun(getParam<Real>("mu_sun")),
     _mu_moon(getParam<Real>("mu_moon")),
     _sun_distance(getParam<Real>("sun_distance")),
@@ -68,6 +75,9 @@ SWEFVTidalForce::SWEFVTidalForce(const InputParameters & params)
   else
     paramError("variable",
                "The kernel must act on one of the momentum variables 'hu', 'hv' or 'hw'.");
+
+  if (!MooseUnits(getParam<std::string>("time_unit")).isTime())
+    paramError("time_unit", "The unit must be a unit of time.");
 
   if (isParamValid("start_epoch") == isParamValid("start_datetime"))
     paramError("start_datetime", "Provide either 'start_epoch' or 'start_datetime'.");
@@ -101,7 +111,7 @@ SWEFVTidalForce::timestepSetup()
 {
   // Sun and Moon move by less than 0.01 degrees relative to the Earth during a time step that
   // resolves gravity waves, so their positions are held fixed over the step
-  const Real julian_date = SWE::astro::julianDate(_start_epoch + _t);
+  const Real julian_date = SWE::astro::julianDate(_start_epoch + _t * _seconds_per_time_unit);
   _sun_direction = SWE::astro::sunDirection(julian_date);
   _moon_direction = SWE::astro::moonDirection(julian_date);
   if (_seasonal_sun_distance)
@@ -116,8 +126,11 @@ SWEFVTidalForce::computeQpResidual()
       SWE::astro::tidalAcceleration(r, _mu_sun, _sun_direction, _current_sun_distance) +
       SWE::astro::tidalAcceleration(r, _mu_moon, _moon_direction, _moon_distance);
 
-  // tangential part of the force h a, moved to the left-hand side of the momentum equation
+  // Tangential part of the force h a, moved to the left-hand side of the momentum equation. The
+  // gravitational parameters are per second squared, and the acceleration is linear in r, so it
+  // has the length unit of the mesh and only the time unit needs converting.
   const auto normal = SWE::surfaceNormal(*_current_elem);
   const RealVectorValue tangential = acceleration - (acceleration * normal) * normal;
-  return -_h(makeElemArg(_current_elem), determineState()) * tangential(_component);
+  return -_h(makeElemArg(_current_elem), determineState()) * tangential(_component) *
+         Utility::pow<2>(_seconds_per_time_unit);
 }

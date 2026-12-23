@@ -186,9 +186,9 @@ earthFixedDirection(const Real right_ascension, const Real declination, const Re
   // the hour angle west of Greenwich is the sidereal time minus the right ascension, so the
   // longitude of the point below the body, measured east from Greenwich, is its negative
   const Real longitude = right_ascension - gmst;
-  // Greenwich lies on the +y axis and 90 degrees west on the +x axis
-  return {-std::cos(declination) * std::sin(longitude),
-          std::cos(declination) * std::cos(longitude),
+  // Greenwich lies on the +x axis and 90 degrees east on the +y axis
+  return {std::cos(declination) * std::cos(longitude),
+          std::cos(declination) * std::sin(longitude),
           std::sin(declination)};
 }
 
