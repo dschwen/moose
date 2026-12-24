@@ -1,0 +1,24 @@
+[Tests]
+  issues = '#31408'
+  design = 'SWEFVLinearDragSource.md'
+
+  [linear_drag_decay]
+    type = CSVDiff
+    input = linear_drag_decay.i
+    csvdiff = linear_drag_decay_out.csv
+    requirement = 'The system shall model the exponential decay of a uniform shallow water flow by a drag proportional to the depth-averaged velocity in a finite volume discretization.'
+  []
+  [jacobian]
+    requirement = 'The system shall compute the exact Jacobian of the linear drag source of the finite volume shallow water equations, including the coupling to the water depth and to all momentum components,'
+    [planar]
+      type = PetscJacobianTester
+      input = jacobian.i
+      detail = 'on a planar mesh, and'
+    []
+    [sphere]
+      type = PetscJacobianTester
+      input = sphere.i
+      detail = 'on a sphere with a Cartesian momentum vector.'
+    []
+  []
+[]

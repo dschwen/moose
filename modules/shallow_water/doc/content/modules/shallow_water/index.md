@@ -19,6 +19,7 @@ well-balanced (a lake at rest over a non-flat bed is preserved) and handles wet-
 - [SWEFVOutflowBC.md]: Outflow boundary.
 - [SWEFVStageDischargeBC.md]: Boundary with prescribed stage or discharge.
 - [SWEFVFrictionSource.md]: Bed friction source for the momentum equations.
+- [SWEFVLinearDragSource.md]: Drag proportional to the velocity, such as internal wave drag.
 - [SWEFVCoriolisSource.md]: Coriolis force in a rotating frame, for planar meshes and spheres.
 - [SWEFVTidalForce.md]: Tide-generating force of the Sun and the Moon on a sphere.
 - [SWECFLTimeStepSize.md]: CFL-limited time step size for explicit time integration.
