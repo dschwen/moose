@@ -14,7 +14,7 @@
 # a wall along the coast, and the ocean is at least min_depth deep. The shoreline is therefore
 # fixed and no cell falls dry, as is common for global tide models, whose cells are far too large
 # to resolve tidal flats. The cells of the block 'land' carry no equations and only hold the
-# elevation for visualization. Self-attraction and loading of the ocean tide are neglected.
+# elevation for visualization.
 
 # mean radius of the Earth
 radius = 6.371e6
@@ -27,6 +27,13 @@ refinement = 6
 bathymetry_image = etopo1_one_degree.png
 # Manning roughness coefficient in s/m^(1/3), a common value for the sea bed
 manning = 0.025
+# Self-attraction and loading: the tide deforms the sea bed under its own weight and attracts the
+# water, which reduces the force that a slope of the free surface exerts by the fraction beta.
+# In this scalar approximation gravity waves and the pressure see the gravity g (1 - beta), while
+# the friction keeps g. Values of beta between 0.085 (Accad and Pekeris, Phil. Trans. R. Soc.
+# A 290, 1978) and 0.1 are in use.
+beta = 0.09
+wave_gravity = ${fparse 9.81 * (1 - beta)}
 # Smallest depth of the ocean at rest in meters. It keeps the gravity wave speed and the friction
 # bounded in the cells along the coast.
 min_depth = 10
@@ -188,6 +195,7 @@ min_depth = 10
   [flux]
     type = SWEFVFluxKernel
     variable = h
+    gravity = ${wave_gravity}
   []
   [coriolis_hu]
     type = SWEFVCoriolisSource
@@ -232,6 +240,7 @@ min_depth = 10
     type = SWEFVWallBC
     variable = h
     boundary = coast
+    gravity = ${wave_gravity}
   []
 []
 

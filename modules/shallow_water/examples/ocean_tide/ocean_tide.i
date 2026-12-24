@@ -7,6 +7,7 @@
 [Postprocessors]
   [dt]
     type = SWECFLTimeStepSize
+    gravity = ${wave_gravity}
   []
 []
 
