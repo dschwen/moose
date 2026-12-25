@@ -18,7 +18,28 @@
       input = lake_at_rest_sphere.i
       cli_args = 'bathymetry=rough depth=4 Outputs/file_base=rough'
       csvdiff = rough.csv
-      detail = 'a ridge with a local bump on a finer mesh.'
+      detail = 'a ridge with a local bump on a finer mesh,'
+    []
+    [bump_sou]
+      type = CSVDiff
+      input = lake_at_rest_sphere.i
+      cli_args = 'bathymetry=bump FVKernels/flux/limiter=sou Outputs/file_base=bump_sou'
+      csvdiff = bump_sou.csv
+      detail = 'a single bump with linear reconstruction,'
+    []
+    [refined]
+      type = CSVDiff
+      input = lake_at_rest_sphere_refined.i
+      cli_args = 'bathymetry=rough Outputs/file_base=refined'
+      csvdiff = refined.csv
+      detail = 'a mesh with hanging nodes, and'
+    []
+    [refined_sou]
+      type = CSVDiff
+      input = lake_at_rest_sphere_refined.i
+      cli_args = 'bathymetry=rough FVKernels/flux/limiter=sou Outputs/file_base=refined_sou'
+      csvdiff = refined_sou.csv
+      detail = 'a mesh with hanging nodes with linear reconstruction.'
     []
   []
 []

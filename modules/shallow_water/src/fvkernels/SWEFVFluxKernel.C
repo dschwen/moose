@@ -49,12 +49,15 @@ SWEFVFluxKernel::SWEFVFluxKernel(const InputParameters & params)
   if (_hw)
   {
     _vars.push_back(getFieldVar("hw", 0));
-    // Cell gradients are computed with a single normal per face, which cannot lie in the planes
-    // of both adjacent cells of a curved surface. The gradient of a constant field then does not
-    // vanish and a linear reconstruction would neither be consistent nor well-balanced.
-    if (_limiter_type != Moose::FV::LimiterType::Upwind)
+    // The cell gradients of the variables are computed with a single normal per face, which
+    // cannot lie in the planes of both adjacent cells of a curved surface, so the gradient of a
+    // constant field does not vanish. Surface meshes use the gradients of surfaceFaceState()
+    // instead, which are not limited.
+    if (_limiter_type != Moose::FV::LimiterType::Upwind &&
+        _limiter_type != Moose::FV::LimiterType::SOU)
       paramError("limiter",
-                 "Only 'upwind' is supported on a surface mesh embedded in three dimensions.");
+                 "Only 'upwind' and 'sou' are supported on a surface mesh embedded in three "
+                 "dimensions.");
   }
   else if (_subproblem.mesh().getMesh().spatial_dimension() == 3)
     paramError("hw",
@@ -123,9 +126,107 @@ SWEFVFluxKernel::nearDry(const Elem & elem, const Moose::StateArg & time) const
   if (dry(elem))
     return true;
   for (const auto * const neighbor : elem.neighbor_ptr_range())
-    if (neighbor && neighbor != libMesh::remote_elem && dry(*neighbor))
-      return true;
+    if (neighbor && neighbor != libMesh::remote_elem)
+    {
+      // an inactive neighbor has no degrees of freedom; its children next to the cell do
+      if (!neighbor->active())
+      {
+        std::vector<const Elem *> family;
+        neighbor->active_family_tree_by_neighbor(family, &elem);
+        for (const auto * const child : family)
+          if (dry(*child))
+            return true;
+      }
+      else if (dry(*neighbor))
+        return true;
+    }
   return false;
+}
+
+std::vector<const Elem *>
+SWEFVFluxKernel::activeNeighbors(const Elem & elem) const
+{
+  std::vector<const Elem *> neighbors;
+  std::vector<const Elem *> family;
+  for (const auto * const neighbor : elem.neighbor_ptr_range())
+  {
+    if (!neighbor || neighbor == libMesh::remote_elem)
+      continue;
+    family.clear();
+    if (neighbor->active())
+      family.push_back(neighbor);
+    else
+      neighbor->active_family_tree_by_neighbor(family, &elem);
+    for (const auto * const candidate : family)
+      if (_var.hasBlocks(candidate->subdomain_id()))
+        neighbors.push_back(candidate);
+  }
+  return neighbors;
+}
+
+SWE::State<ADReal>
+SWEFVFluxKernel::surfaceFaceState(const Elem & elem,
+                                  const Point & face_point,
+                                  const Moose::StateArg & time) const
+{
+  using std::max;
+
+  // free surface elevation and momentum of a cell
+  const auto values = [&](const SWE::State<ADReal> & s)
+  { return std::array<ADReal, 4>{{s.h + s.b, s.q(0), s.q(1), s.q(2)}}; };
+  const auto & mesh = _subproblem.mesh();
+  const auto cell_state = elemState(makeElemArg(&elem), time);
+  const auto cell = values(cell_state);
+  const auto centroid = mesh.elemInfo(elem.id()).centroid();
+
+  // orthonormal basis of the plane of the cell
+  const RealVectorValue e1 = (elem.point(1) - elem.point(0)).unit();
+  const RealVectorValue e2 = SWE::surfaceNormal(elem).cross(e1);
+
+  // Normal equations of the weighted least-squares fit of the gradient (g1, g2) in that basis
+  // to the differences with the neighbors, whose centroids are projected onto the plane. The
+  // inverse squared distance weights make the fit independent of the cell size.
+  Real a11 = 0, a12 = 0, a22 = 0;
+  std::array<ADReal, 4> r1, r2;
+  r1.fill(0);
+  r2.fill(0);
+  const auto neighbors = activeNeighbors(elem);
+  for (const auto * const neighbor : neighbors)
+  {
+    const RealVectorValue d = mesh.elemInfo(neighbor->id()).centroid() - centroid;
+    const Real d1 = d * e1, d2 = d * e2;
+    const Real w = 1 / (d1 * d1 + d2 * d2);
+    a11 += w * d1 * d1;
+    a12 += w * d1 * d2;
+    a22 += w * d2 * d2;
+    const auto other = values(elemState(makeElemArg(neighbor), time));
+    for (const auto j : index_range(cell))
+    {
+      r1[j] += w * d1 * (other[j] - cell[j]);
+      r2[j] += w * d2 * (other[j] - cell[j]);
+    }
+  }
+
+  // With unit weights per direction a11 + a22 is the number of neighbors and the determinant
+  // vanishes when they lie along one line through the cell. 1e-6 rejects directions within
+  // about 0.06 degrees of each other, far from any usable cell shape.
+  const Real det = a11 * a22 - a12 * a12;
+  const bool fit = neighbors.size() >= 2 && det > 1e-6;
+
+  const RealVectorValue delta = face_point - centroid;
+  const Real delta1 = delta * e1, delta2 = delta * e2;
+  std::array<ADReal, 4> face = cell;
+  if (fit)
+    for (const auto j : index_range(cell))
+      face[j] += ((a22 * r1[j] - a12 * r2[j]) * delta1 + (a11 * r2[j] - a12 * r1[j]) * delta2) / det;
+
+  // The bed keeps its cell value, so the depth follows the free surface. A linear profile of the
+  // depth would become negative in a shallow cell next to deep water.
+  SWE::State<ADReal> state;
+  state.b = cell_state.b;
+  state.h = max(ADReal(face[0] - state.b), ADReal(0));
+  state.q = {face[1], face[2], face[3]};
+  return state;
 }
 
 void
@@ -151,13 +252,21 @@ SWEFVFluxKernel::assemble(const FaceInfo & fi, const Assemble what)
                         (nearDry(fi.elem(), time) || nearDry(fi.neighbor(), time)))
                            ? Moose::FV::LimiterType::Upwind
                            : _limiter_type;
-  auto left = faceState(makeFace(fi, limiter, true, false, &time), time);
-  auto right = faceState(makeFace(fi, limiter, false, false, &time), time);
+  const bool surface_reconstruction = _hw && limiter != Moose::FV::LimiterType::Upwind;
+  auto left = surface_reconstruction
+                  ? surfaceFaceState(fi.elem(), fi.faceCentroid(), time)
+                  : faceState(makeFace(fi, limiter, true, false, &time), time);
+  auto right = surface_reconstruction
+                   ? surfaceFaceState(fi.neighbor(), fi.faceCentroid(), time)
+                   : faceState(makeFace(fi, limiter, false, false, &time), time);
   const auto g = _g(makeCDFace(fi), time);
 
   const auto elem_state = elemState(elemArg(), time);
   const auto neighbor_state = elemState(neighborArg(), time);
-  if (limiter != Moose::FV::LimiterType::Upwind)
+  // The bound is not applied to the reconstruction on a surface mesh: it clips the linear
+  // profile of a smooth flow wherever the two cells have nearly equal velocity components,
+  // which is common for the Cartesian components of a flow on a curved surface.
+  if (limiter != Moose::FV::LimiterType::Upwind && !surface_reconstruction)
   {
     SWE::boundVelocity(left, elem_state, neighbor_state, _dry_depth);
     SWE::boundVelocity(right, elem_state, neighbor_state, _dry_depth);

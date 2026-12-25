@@ -164,11 +164,27 @@ the tangent of the face, which both sides share. The Riemann problem is solved f
 and tangential components, and each cell receives the momentum flux along its own normal. This
 transports the momentum across the fold between the two planes and accounts for the curvature of
 the surface without metric terms or a coordinate singularity at the poles. The lake at rest is
-preserved to round-off. Only `limiter = upwind` is available on surface meshes, because the cell
-gradients of the framework use a single normal per face.
+preserved to round-off, also across faces with hanging nodes.
+
+The cell gradients of the framework use a single normal per face, which cannot lie in the planes
+of both adjacent cells, so on a surface mesh the kernel computes its own. With `limiter = sou`
+each cell fits a gradient within its plane to the differences with its face neighbors by weighted
+least squares, after projecting their centroids onto the plane, and extrapolates to the face. The
+gradient of a constant field vanishes. The free surface elevation $h + b$ and the momentum are
+reconstructed and the bed keeps its cell value, so a level free surface gives level face values
+and the face depth stays positive in a shallow cell next to deep water. The reconstruction is
+not limited, the velocity bound above is not
+applied, and the Jacobian is exact. A cell next to a dry cell, a cell with fewer than two
+neighbors and a cell whose neighbors lie along one line use the cell values. Only `upwind` and
+`sou` are available on surface meshes.
+
+The linear reconstruction matters for wave propagation: a standing gravity wave resolved with 74
+cells per wavelength keeps 77% of its amplitude per period with `upwind` and 99% with `sou`.
 
 On the steady geostrophic flow of Williamson et al. (1992), test case 2, with
-[SWEFVCoriolisSource.md] the $L^1$ errors of depth and momentum converge at first order.
+[SWEFVCoriolisSource.md] the $L^1$ errors of depth and momentum converge at first order with
+`upwind` and at second order with `sou`, which lowers the depth error on a mesh of 5120 cells
+from 0.14 to 0.0027.
 
 ## Usage
 

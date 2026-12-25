@@ -55,6 +55,24 @@ protected:
   /// Whether the cell or one of its face neighbors is dry
   bool nearDry(const Elem & elem, const Moose::StateArg & time) const;
 
+  /**
+   * Active cells that share a face with the given cell and carry the depth variable. Across a
+   * face with hanging nodes these are the children of the neighbor that touch the cell.
+   */
+  std::vector<const Elem *> activeNeighbors(const Elem & elem) const;
+
+  /**
+   * State at a point of a face from the linear reconstruction of a cell of a surface mesh. The
+   * gradients are a least-squares fit to the face neighbors within the plane of the cell, so
+   * they vanish for a constant field on a curved surface. The free surface elevation and the
+   * momentum are reconstructed and the bed keeps its cell value, which keeps the face values of
+   * a lake at rest level and the depth positive next to a steep bed. The cell values are
+   * returned for a cell with fewer than two neighbors or with neighbors along one line.
+   */
+  SWE::State<ADReal> surfaceFaceState(const Elem & elem,
+                                      const Point & face_point,
+                                      const Moose::StateArg & time) const;
+
   /// Conserved variables h, hu, hv
   const Moose::Functor<ADReal> & _h;
   const Moose::Functor<ADReal> & _hu;
