@@ -218,7 +218,8 @@ SWEFVFluxKernel::surfaceFaceState(const Elem & elem,
   std::array<ADReal, 4> face = cell;
   if (fit)
     for (const auto j : index_range(cell))
-      face[j] += ((a22 * r1[j] - a12 * r2[j]) * delta1 + (a11 * r2[j] - a12 * r1[j]) * delta2) / det;
+      face[j] +=
+          ((a22 * r1[j] - a12 * r2[j]) * delta1 + (a11 * r2[j] - a12 * r1[j]) * delta2) / det;
 
   // The bed keeps its cell value, so the depth follows the free surface. A linear profile of the
   // depth would become negative in a shallow cell next to deep water.
@@ -253,12 +254,10 @@ SWEFVFluxKernel::assemble(const FaceInfo & fi, const Assemble what)
                            ? Moose::FV::LimiterType::Upwind
                            : _limiter_type;
   const bool surface_reconstruction = _hw && limiter != Moose::FV::LimiterType::Upwind;
-  auto left = surface_reconstruction
-                  ? surfaceFaceState(fi.elem(), fi.faceCentroid(), time)
-                  : faceState(makeFace(fi, limiter, true, false, &time), time);
-  auto right = surface_reconstruction
-                   ? surfaceFaceState(fi.neighbor(), fi.faceCentroid(), time)
-                   : faceState(makeFace(fi, limiter, false, false, &time), time);
+  auto left = surface_reconstruction ? surfaceFaceState(fi.elem(), fi.faceCentroid(), time)
+                                     : faceState(makeFace(fi, limiter, true, false, &time), time);
+  auto right = surface_reconstruction ? surfaceFaceState(fi.neighbor(), fi.faceCentroid(), time)
+                                      : faceState(makeFace(fi, limiter, false, false, &time), time);
   const auto g = _g(makeCDFace(fi), time);
 
   const auto elem_state = elemState(elemArg(), time);

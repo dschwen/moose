@@ -69,9 +69,8 @@ protected:
    * a lake at rest level and the depth positive next to a steep bed. The cell values are
    * returned for a cell with fewer than two neighbors or with neighbors along one line.
    */
-  SWE::State<ADReal> surfaceFaceState(const Elem & elem,
-                                      const Point & face_point,
-                                      const Moose::StateArg & time) const;
+  SWE::State<ADReal>
+  surfaceFaceState(const Elem & elem, const Point & face_point, const Moose::StateArg & time) const;
 
   /// Conserved variables h, hu, hv
   const Moose::Functor<ADReal> & _h;
