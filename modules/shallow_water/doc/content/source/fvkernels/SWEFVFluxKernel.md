@@ -170,13 +170,28 @@ The cell gradients of the framework use a single normal per face, which cannot l
 of both adjacent cells, so on a surface mesh the kernel computes its own. With `limiter = sou`
 each cell fits a gradient within its plane to the differences with its face neighbors by weighted
 least squares, after projecting their centroids onto the plane, and extrapolates to the face. The
-gradient of a constant field vanishes. The free surface elevation $h + b$ and the momentum are
+gradient of a constant field vanishes. The free surface elevation $h + b$ and the velocity are
 reconstructed and the bed keeps its cell value, so a level free surface gives level face values
-and the face depth stays positive in a shallow cell next to deep water. The reconstruction is
+and the face depth stays positive in a shallow cell next to deep water. The face momentum is the
+product of the face depth and the face velocity. Momentum is not reconstructed directly because
+it changes in proportion to the depth where the bed drops between two cells, and its linear
+profile is unstable there. The reconstruction is
 not limited, the velocity bound above is not
 applied, and the Jacobian is exact. A cell next to a dry cell, a cell with fewer than two
 neighbors and a cell whose neighbors lie along one line use the cell values. Only `upwind` and
 `sou` are available on surface meshes.
+
+A face also uses the cell values if the bed elevation of one of its two cells differs from that
+of a face neighbor by more than the fraction
+[!param](/FVKernels/SWEFVFluxKernel/max_relative_bed_step) of the smaller of their depths. The
+flow is not smooth on the scale of the cells across such a step, and the hydrostatic
+reconstruction itself loses accuracy once the step is comparable to the depth. During an implicit
+solve the depths of the old time step decide.
+
+The linear reconstruction requires faces that coincide on both sides. A hanging node that has
+been moved off the edge of the larger cell, for example onto the sphere, leaves the pressure
+forces on that cell unbalanced in a moving flow; [SWESphereProjectionGenerator.md] keeps hanging
+nodes on the edge.
 
 The linear reconstruction matters for wave propagation: a standing gravity wave resolved with 74
 cells per wavelength keeps 77% of its amplitude per period with `upwind` and 99% with `sou`.

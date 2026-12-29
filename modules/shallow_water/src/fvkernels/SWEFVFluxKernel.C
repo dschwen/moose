@@ -28,6 +28,13 @@ SWEFVFluxKernel::validParams()
       limiter,
       "Limiter of the linear reconstruction of depth, momentum and bed elevation at the faces. "
       "'upwind' uses the cell values (first order).");
+  params.addRangeCheckedParam<Real>(
+      "max_relative_bed_step",
+      0.2,
+      "max_relative_bed_step >= 0",
+      "On a surface mesh, a face uses the cell values if the bed elevation of one of its two cells "
+      "differs from that of a face neighbor by more than this fraction of the smaller of their "
+      "depths.");
   // limited reconstructions use the cell gradients on both sides of a face
   params.set<unsigned short>("ghost_layers") = 2;
   return params;
@@ -44,7 +51,8 @@ SWEFVFluxKernel::SWEFVFluxKernel(const InputParameters & params)
     _vars({&_var, getFieldVar("hu", 0), getFieldVar("hv", 0)}),
     _flux_type(getParam<MooseEnum>("flux").getEnum<SWE::FluxType>()),
     _limiter_type(Moose::FV::LimiterType(int(getParam<MooseEnum>("limiter")))),
-    _dry_depth(getParam<Real>("dry_depth"))
+    _dry_depth(getParam<Real>("dry_depth")),
+    _max_relative_bed_step(getParam<Real>("max_relative_bed_step"))
 {
   if (_hw)
   {
@@ -164,6 +172,21 @@ SWEFVFluxKernel::activeNeighbors(const Elem & elem) const
   return neighbors;
 }
 
+bool
+SWEFVFluxKernel::steepBed(const Elem & elem, const Moose::StateArg & time) const
+{
+  const auto cell = elemState(makeElemArg(&elem), time);
+  for (const auto * const neighbor : activeNeighbors(elem))
+  {
+    const auto other = elemState(makeElemArg(neighbor), time);
+    if (std::abs(MetaPhysicL::raw_value(other.b - cell.b)) >
+        _max_relative_bed_step *
+            std::min(MetaPhysicL::raw_value(other.h), MetaPhysicL::raw_value(cell.h)))
+      return true;
+  }
+  return false;
+}
+
 SWE::State<ADReal>
 SWEFVFluxKernel::surfaceFaceState(const Elem & elem,
                                   const Point & face_point,
@@ -171,9 +194,15 @@ SWEFVFluxKernel::surfaceFaceState(const Elem & elem,
 {
   using std::max;
 
-  // free surface elevation and momentum of a cell
+  // Free surface elevation and velocity of a cell. The velocity varies smoothly where the bed
+  // drops between two cells, whereas the momentum changes in proportion to the depth, so a linear
+  // profile of the momentum would assign a shallow cell face velocities many times those of the
+  // flow.
   const auto values = [&](const SWE::State<ADReal> & s)
-  { return std::array<ADReal, 4>{{s.h + s.b, s.q(0), s.q(1), s.q(2)}}; };
+  {
+    const auto u = SWE::velocity(s, _dry_depth);
+    return std::array<ADReal, 4>{{s.h + s.b, u(0), u(1), u(2)}};
+  };
   const auto & mesh = _subproblem.mesh();
   const auto cell_state = elemState(makeElemArg(&elem), time);
   const auto cell = values(cell_state);
@@ -226,7 +255,7 @@ SWEFVFluxKernel::surfaceFaceState(const Elem & elem,
   SWE::State<ADReal> state;
   state.b = cell_state.b;
   state.h = max(ADReal(face[0] - state.b), ADReal(0));
-  state.q = {face[1], face[2], face[3]};
+  state.q = {state.h * face[1], state.h * face[2], state.h * face[3]};
   return state;
 }
 
@@ -249,10 +278,18 @@ SWEFVFluxKernel::assemble(const FaceInfo & fi, const Assemble what)
   // elevation no longer cancel for a flat free surface. The limited reconstruction of a face
   // draws on the neighbors of both adjacent cells, so if any of those is dry the face uses the
   // cell values, which keeps a wet-dry front well-balanced.
-  const auto limiter = (_limiter_type != Moose::FV::LimiterType::Upwind &&
-                        (nearDry(fi.elem(), time) || nearDry(fi.neighbor(), time)))
-                           ? Moose::FV::LimiterType::Upwind
-                           : _limiter_type;
+  //
+  // On a surface mesh a face next to a bed step that is large compared to the depth also uses
+  // the cell values. The flow is not smooth on the scale of the cells there and the linear
+  // profiles overshoot. During an implicit solve the depths of the old time step decide, so
+  // that no face changes between the two reconstructions from one Newton iteration to the next.
+  const auto bed_step_time =
+      _subproblem.isTransient() && time.state == 0 ? Moose::oldState() : time;
+  const bool cell_values =
+      _limiter_type == Moose::FV::LimiterType::Upwind || nearDry(fi.elem(), time) ||
+      nearDry(fi.neighbor(), time) ||
+      (_hw && (steepBed(fi.elem(), bed_step_time) || steepBed(fi.neighbor(), bed_step_time)));
+  const auto limiter = cell_values ? Moose::FV::LimiterType::Upwind : _limiter_type;
   const bool surface_reconstruction = _hw && limiter != Moose::FV::LimiterType::Upwind;
   auto left = surface_reconstruction ? surfaceFaceState(fi.elem(), fi.faceCentroid(), time)
                                      : faceState(makeFace(fi, limiter, true, false, &time), time);

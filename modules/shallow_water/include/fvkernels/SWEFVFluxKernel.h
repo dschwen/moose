@@ -61,11 +61,14 @@ protected:
    */
   std::vector<const Elem *> activeNeighbors(const Elem & elem) const;
 
+  /// Whether the bed step from the cell to a face neighbor exceeds _max_relative_bed_step
+  bool steepBed(const Elem & elem, const Moose::StateArg & time) const;
+
   /**
    * State at a point of a face from the linear reconstruction of a cell of a surface mesh. The
    * gradients are a least-squares fit to the face neighbors within the plane of the cell, so
    * they vanish for a constant field on a curved surface. The free surface elevation and the
-   * momentum are reconstructed and the bed keeps its cell value, which keeps the face values of
+   * velocity are reconstructed and the bed keeps its cell value, which keeps the face values of
    * a lake at rest level and the depth positive next to a steep bed. The cell values are
    * returned for a cell with fewer than two neighbors or with neighbors along one line.
    */
@@ -90,4 +93,6 @@ protected:
   /// Limiter of the linear reconstruction of the face states
   const Moose::FV::LimiterType _limiter_type;
   const Real _dry_depth;
+  /// Largest bed step between face neighbors, as a fraction of the depth, with linear reconstruction
+  const Real _max_relative_bed_step;
 };

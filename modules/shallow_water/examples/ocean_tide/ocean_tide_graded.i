@@ -14,7 +14,9 @@
 # The defaults below are a coarse mesh for the bathymetry at one degree that ships with this
 # example.
 #
-# The bisection leaves hanging nodes between cells of different size. The bands are wide enough
+# The bisection leaves hanging nodes between cells of different size. The nodes it adds are moved
+# onto the sphere, except for the hanging nodes, which stay on the edge of the larger cell: the
+# linear reconstruction of the flux kernel requires faces that coincide. The bands are wide enough
 # that the ocean and land cells along the coast all have the smallest size: the wall boundary
 # condition requires cells of equal size on both sides of the coast.
 
@@ -22,10 +24,6 @@
 
 refinement := 4
 refinement_images = refinement_4
-
-# distance of a node from the center of the Earth, to move the nodes added by the bisection of a
-# flat cell onto the sphere
-norm = 'sqrt(x^2 + y^2 + z^2)'
 
 [Mesh]
   final_generator = coast
@@ -47,11 +45,9 @@ norm = 'sqrt(x^2 + y^2 + z^2)'
     max_element_volume = 1e30
   []
   [snap_1]
-    type = ParsedNodeTransformGenerator
+    type = SWESphereProjectionGenerator
     input = refine_1
-    x_function = 'x * ${radius} / ${norm}'
-    y_function = 'y * ${radius} / ${norm}'
-    z_function = 'z * ${radius} / ${norm}'
+    radius = ${radius}
   []
   [mark_2]
     type = SWELongitudeLatitudeImageSubdomainGenerator
@@ -69,11 +65,9 @@ norm = 'sqrt(x^2 + y^2 + z^2)'
     max_element_volume = 1e30
   []
   [snap_2]
-    type = ParsedNodeTransformGenerator
+    type = SWESphereProjectionGenerator
     input = refine_2
-    x_function = 'x * ${radius} / ${norm}'
-    y_function = 'y * ${radius} / ${norm}'
-    z_function = 'z * ${radius} / ${norm}'
+    radius = ${radius}
   []
   [mark_3]
     type = SWELongitudeLatitudeImageSubdomainGenerator
@@ -91,11 +85,9 @@ norm = 'sqrt(x^2 + y^2 + z^2)'
     max_element_volume = 1e30
   []
   [snap_3]
-    type = ParsedNodeTransformGenerator
+    type = SWESphereProjectionGenerator
     input = refine_3
-    x_function = 'x * ${radius} / ${norm}'
-    y_function = 'y * ${radius} / ${norm}'
-    z_function = 'z * ${radius} / ${norm}'
+    radius = ${radius}
   []
   [ocean_land]
     input := snap_3
