@@ -11,8 +11,8 @@
 Writes the images that ocean_tide_graded.i reads to refine its mesh toward shallow water and the
 coast, from a bathymetry image written by make_bathymetry_image.py.
 
-Image k of three marks the cells that are refined in step k, from the base refinement plus k - 1
-to the base refinement plus k. A pixel is marked (1000) if it lies within a radius of both the
+Image k marks the cells that are refined in step k, from the base refinement plus k - 1 to the
+base refinement plus k. ocean_tide_graded.i uses three steps; --depths adds further ones. A pixel is marked (1000) if it lies within a radius of both the
 ocean and a bed above a depth limit, which is shallow water or land, and is unmarked (0)
 otherwise. The radius keeps the transition between cell sizes at least one cell away from the
 coast and from the water that is shallower than the limit.
@@ -26,10 +26,10 @@ from PIL import Image
 # added to the elevation in meters by make_bathymetry_image.py
 OFFSET = 11000
 
-# Depth limits in meters of the three refinement steps. The length of a tidal wave is proportional
-# to the square root of the depth, so a quarter of the depth calls for half the cell size. With
-# these limits a cell is at most about 1/70 of the M2 wavelength at any depth for a base
-# refinement of 6.
+# Default depth limits in meters of the refinement steps. The length of a tidal wave is
+# proportional to the square root of the depth, so a quarter of the depth calls for half the cell
+# size. With these limits a cell is at most about 1/70 of the M2 wavelength at any depth for a
+# base refinement of 6. A fourth step would continue the series at 15 m.
 DEPTHS = [1000, 250, 60]
 
 # Edge length in degrees of the icosahedron cells after 6 bisections (about 120 km) times 1.2,
@@ -46,6 +46,13 @@ parser.add_argument(
     type=int,
     default=6,
     help="value of 'refinement' in ocean_tide_graded.i",
+)
+parser.add_argument(
+    "--depths",
+    type=float,
+    nargs="+",
+    default=DEPTHS,
+    help="depth limit in meters of each refinement step",
 )
 args = parser.parse_args()
 
@@ -73,7 +80,7 @@ def near(mask, radius):
     return (count[2 * w + 1 :] - count[:ny]) > 0
 
 
-for k, depth in enumerate(DEPTHS):
+for k, depth in enumerate(args.depths):
     # size of the cells that this step refines
     radius = RADIUS_6 * 2.0 ** (6 - args.base_refinement - k)
     mark = near(elevation > -depth, radius) & near(elevation < 0, radius)
