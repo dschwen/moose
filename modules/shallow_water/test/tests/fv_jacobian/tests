@@ -63,6 +63,14 @@
       ratio_tol = 5e-7
       detail = 'the HLLC flux with linear reconstruction on a sphere,'
     []
+    [hllc_sphere_sou_refined]
+      type = PetscJacobianTester
+      input = sphere_refined.i
+      cli_args = 'FVKernels/flux/limiter=sou'
+      # the measured ratio is 1.1e-7, the accuracy of the finite difference Jacobian
+      ratio_tol = 5e-7
+      detail = 'the HLLC flux with linear reconstruction on a sphere with hanging nodes,'
+    []
     # The Venkatakrishnan limiter receives the extrema of the neighboring cell values without
     # their derivatives (Moose::FV::computeMinMaxValue), so the Jacobian lacks the dependence of
     # the limiter on the cells that hold the extrema.

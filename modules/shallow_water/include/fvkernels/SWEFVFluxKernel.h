@@ -61,6 +61,9 @@ protected:
    */
   std::vector<const Elem *> activeNeighbors(const Elem & elem) const;
 
+  /// Whether a face neighbor of the cell has a different refinement level
+  bool nearRefinementTransition(const Elem & elem) const;
+
   /// Whether the bed step from the cell to a face neighbor exceeds _max_relative_bed_step
   bool steepBed(const Elem & elem, const Moose::StateArg & time) const;
 

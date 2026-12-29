@@ -186,7 +186,9 @@ of a face neighbor by more than the fraction
 [!param](/FVKernels/SWEFVFluxKernel/max_relative_bed_step) of the smaller of their depths. The
 flow is not smooth on the scale of the cells across such a step, and the hydrostatic
 reconstruction itself loses accuracy once the step is comparable to the depth. During an implicit
-solve the depths of the old time step decide.
+solve the depths of the old time step decide. A face of a cell that has a face neighbor of a
+different refinement level uses the cell values as well, because the reconstruction loses accuracy
+at such a transition and spins up an eddy on the scale of the cells there.
 
 The linear reconstruction requires faces that coincide on both sides. A hanging node that has
 been moved off the edge of the larger cell, for example onto the sphere, leaves the pressure
@@ -195,6 +197,11 @@ nodes on the edge.
 
 The linear reconstruction matters for wave propagation: a standing gravity wave resolved with 74
 cells per wavelength keeps 77% of its amplitude per period with `upwind` and 99% with `sou`.
+
+The unlimited reconstruction has no dissipation for rotational flow, which then accumulates over
+long times. In a global tide run of 80 days on a uniform mesh of 7 bisections of the icosahedron
+the time-mean free surface elevation reached an rms of 0.25 m with `sou`, against 0.06 m with
+`upwind`, so `upwind` is the choice for long tide runs.
 
 On the steady geostrophic flow of Williamson et al. (1992), test case 2, with
 [SWEFVCoriolisSource.md] the $L^1$ errors of depth and momentum converge at first order with

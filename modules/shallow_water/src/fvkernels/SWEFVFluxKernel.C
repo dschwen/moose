@@ -187,6 +187,15 @@ SWEFVFluxKernel::steepBed(const Elem & elem, const Moose::StateArg & time) const
   return false;
 }
 
+bool
+SWEFVFluxKernel::nearRefinementTransition(const Elem & elem) const
+{
+  for (const auto * const neighbor : activeNeighbors(elem))
+    if (neighbor->level() != elem.level())
+      return true;
+  return false;
+}
+
 SWE::State<ADReal>
 SWEFVFluxKernel::surfaceFaceState(const Elem & elem,
                                   const Point & face_point,
@@ -283,12 +292,19 @@ SWEFVFluxKernel::assemble(const FaceInfo & fi, const Assemble what)
   // the cell values. The flow is not smooth on the scale of the cells there and the linear
   // profiles overshoot. During an implicit solve the depths of the old time step decide, so
   // that no face changes between the two reconstructions from one Newton iteration to the next.
+  //
+  // The same holds for a face of a cell that has a face neighbor of a different refinement
+  // level. The reconstruction loses accuracy at such a transition and has no dissipation for
+  // rotational flow, so it spins up an eddy on the scale of the cells there. In the graded ocean
+  // tide example with a base refinement of 5 the free surface of a single coarse cell at a
+  // transition rose to 4.6 m within 8 days; with cell values at the transitions it does not.
   const auto bed_step_time =
       _subproblem.isTransient() && time.state == 0 ? Moose::oldState() : time;
   const bool cell_values =
       _limiter_type == Moose::FV::LimiterType::Upwind || nearDry(fi.elem(), time) ||
       nearDry(fi.neighbor(), time) ||
-      (_hw && (steepBed(fi.elem(), bed_step_time) || steepBed(fi.neighbor(), bed_step_time)));
+      (_hw && (steepBed(fi.elem(), bed_step_time) || steepBed(fi.neighbor(), bed_step_time) ||
+               nearRefinementTransition(fi.elem()) || nearRefinementTransition(fi.neighbor())));
   const auto limiter = cell_values ? Moose::FV::LimiterType::Upwind : _limiter_type;
   const bool surface_reconstruction = _hw && limiter != Moose::FV::LimiterType::Upwind;
   auto left = surface_reconstruction ? surfaceFaceState(fi.elem(), fi.faceCentroid(), time)
